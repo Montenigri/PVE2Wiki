@@ -69,6 +69,7 @@ func (w *WikiClient) UpdatePage(path string, content string) error {
 			update(
 				id: $id
 				content: $content
+				isPublished: true
 				locale: "en"
 				tags: []
 			) {
