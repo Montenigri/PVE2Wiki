@@ -198,11 +198,13 @@ func (e *Engine) RunSync() error {
 			e.DB.SaveChangelog("created", string(pveEntity.Type), pveEntity.ID, pveEntity.Name, "Created wiki page")
 			e.log("Successfully created wiki page for %s", pveEntity.ID)
 		} else if state.Hash != pveEntity.Hash {
-			e.log("Updating wiki page for %s (%s) - hash changed", pveEntity.Name, pveEntity.ID)
+			e.log("Updating wiki page for %s (%s) - hash changed (old: %s, new: %s)", pveEntity.Name, pveEntity.ID, state.Hash[:8], pveEntity.Hash[:8])
 
 			_, _, oldEntityData, _ := e.DB.GetEntityByID(id)
 			var oldEntity internal.PVEEntity
-			json.Unmarshal([]byte(oldEntityData), &oldEntity)
+			if oldEntityData != "" && oldEntityData != "{}" {
+				json.Unmarshal([]byte(oldEntityData), &oldEntity)
+			}
 			diff := computeDiff(oldEntity, pveEntity)
 
 			content, err := e.RenderTemplate(pveEntity)
@@ -227,6 +229,7 @@ func (e *Engine) RunSync() error {
 			e.DB.SaveChangelog("updated", string(pveEntity.Type), pveEntity.ID, pveEntity.Name, diff)
 			e.log("Successfully updated wiki page for %s", pveEntity.ID)
 		} else {
+			e.log("Skipping %s (hash: %s... == %s...)", pveEntity.ID, state.Hash[:8], pveEntity.Hash[:8])
 			skippedCount++
 		}
 	}
@@ -338,13 +341,14 @@ func (e *Engine) RenderTemplate(entity internal.PVEEntity) (string, error) {
 	return buf.String(), nil
 }
 
-// GetEntityHistory returns formatted history string for an entity
+// GetEntityHistory returns formatted history string for an entity (newest first)
 func (e *Engine) GetEntityHistory(entityID string) (string, error) {
 	entries, err := e.DB.GetEntityChanges(entityID, 10)
 	if err != nil || len(entries) == 0 {
 		return "", nil
 	}
 
+	// Already newest first from DB (ORDER BY timestamp DESC)
 	var history string
 	for _, entry := range entries {
 		timestamp := entry.Timestamp
@@ -355,15 +359,12 @@ func (e *Engine) GetEntityHistory(entityID string) (string, error) {
 		if details == "" {
 			details = "Updated wiki page"
 		}
-		if entry.Action == "updated" {
-			history += fmt.Sprintf("**%s:** Updated - %s\n", timestamp, details)
+		if entry.Action == "created" {
+			history += fmt.Sprintf("- **%s**: Created\n", timestamp)
+		} else if entry.Action == "deleted" {
+			history += fmt.Sprintf("- **%s**: Deleted (archived)\n", timestamp)
 		} else {
-			history += fmt.Sprintf("**%s:** %s", timestamp, entry.Action)
-			if entry.Action == "deleted" {
-				history += " (archived)\n"
-			} else {
-				history += "\n"
-			}
+			history += fmt.Sprintf("- **%s**: %s\n", timestamp, details)
 		}
 	}
 	return history, nil
@@ -414,7 +415,7 @@ func (e *Engine) syncChangelog() error {
 	return nil
 }
 
-// computeDiff compares old and new entity values and returns diff details
+// computeDiff compares old and new entity values and returns diff details (GitHub style)
 func computeDiff(oldE internal.PVEEntity, newE internal.PVEEntity) string {
 	var changes []string
 
@@ -425,13 +426,18 @@ func computeDiff(oldE internal.PVEEntity, newE internal.PVEEntity) string {
 		changes = append(changes, fmt.Sprintf("cores: %d → %d", oldE.Cores, newE.Cores))
 	}
 	if oldE.MemoryMB != newE.MemoryMB {
-		changes = append(changes, fmt.Sprintf("ram: %dMB → %dMB", oldE.MemoryMB, newE.MemoryMB))
+		changes = append(changes, fmt.Sprintf("RAM: %dMB → %dMB", oldE.MemoryMB, newE.MemoryMB))
 	}
 	if oldE.IPAddress != newE.IPAddress {
-		changes = append(changes, fmt.Sprintf("ip: %s → %s", oldE.IPAddress, newE.IPAddress))
+		changes = append(changes, fmt.Sprintf("IP: %s → %s", oldE.IPAddress, newE.IPAddress))
 	}
 	if oldE.Node != newE.Node {
 		changes = append(changes, fmt.Sprintf("node: %s → %s", oldE.Node, newE.Node))
+	}
+	if oldE.TotalDisk != newE.TotalDisk {
+		oldSize := proxmox.FormatBytes(oldE.TotalDisk)
+		newSize := proxmox.FormatBytes(newE.TotalDisk)
+		changes = append(changes, fmt.Sprintf("disk: %s → %s", oldSize, newSize))
 	}
 
 	if len(changes) == 0 {
