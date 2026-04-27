@@ -47,11 +47,12 @@ type WikiProvider interface {
 
 // SyncState tracks what has been synced to avoid redundant API calls
 type SyncState struct {
-	ID       string
-	Type     EntityType
-	Hash     string
-	WikiPath string
-	Archived bool
+	ID         string
+	Type       EntityType
+	Hash       string
+	WikiPath   string
+	Archived   bool
+	EntityData string // JSON serialized entity for diff tracking
 }
 
 // StorageHistory tracks storage statistics over time

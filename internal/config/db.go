@@ -39,7 +39,8 @@ func (db *DB) migrate() error {
 			type TEXT,
 			hash TEXT,
 			wiki_path TEXT,
-			archived BOOLEAN DEFAULT 0
+			archived BOOLEAN DEFAULT 0,
+			entity_data TEXT
 		);`,
 		`CREATE TABLE IF NOT EXISTS storage_history (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,12 +59,26 @@ func (db *DB) migrate() error {
 			status TEXT,
 			details TEXT
 		);`,
+		`CREATE TABLE IF NOT EXISTS changelog (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+			action TEXT,
+			entity_type TEXT,
+			entity_id TEXT,
+			entity_name TEXT,
+			details TEXT
+		);`,
 	}
 
 	for _, q := range queries {
 		if _, err := db.Conn.Exec(q); err != nil {
 			return err
 		}
+	}
+
+	// Handle existing db: add entity_data column if missing
+	if _, err := db.Conn.Exec("SELECT entity_data FROM sync_state LIMIT 1"); err != nil {
+		db.Conn.Exec("ALTER TABLE sync_state ADD COLUMN entity_data TEXT")
 	}
 
 	// Insert default templates if not exist
@@ -73,17 +88,19 @@ func (db *DB) migrate() error {
 }
 
 func (db *DB) InsertDefaultTemplates() {
-	defaultVM := "# {{.Name}}\n**Status:** {{.Status}}\n**IP:** {{.IPAddress}}\n**Cores:** {{.Cores}}\n**RAM:** {{FormatMB .MemoryMB}}"
-	defaultLXC := "# {{.Name}}\n**Status:** {{.Status}}\n**IP:** {{.IPAddress}}\n**Cores:** {{.Cores}}\n**RAM:** {{FormatMB .MemoryMB}}"
-	defaultNode := "# {{.Name}}\n**Status:** {{.Status}}"
-	defaultStorage := "# {{.Name}}\n**Status:** {{.Status}}\n**Type:** {{.IPAddress}}\n**Total:** {{FormatBytes .TotalDisk}}\n**Node:** {{.Node}}\n**Content:** {{.Nodes}}"
-	defaultDisk := "# {{.Name}}\n**Status:** {{.Status}}\n**Node:** {{.Node}}\n**Size:** {{FormatBytes .TotalDisk}}\n**Model:** {{.IPAddress}}\n**Vendor:** {{.Nodes}}"
+	defaultVM := "# {{.Name}}\n**Status:** {{.Status}}\n**IP:** {{.IPAddress}}\n**Cores:** {{.Cores}}\n**RAM:** {{FormatMB .MemoryMB}}\n\n## Change History\n{{.ID | EntityHistory}}"
+	defaultLXC := "# {{.Name}}\n**Status:** {{.Status}}\n**IP:** {{.IPAddress}}\n**Cores:** {{.Cores}}\n**RAM:** {{FormatMB .MemoryMB}}\n\n## Change History\n{{.ID | EntityHistory}}"
+	defaultNode := "# {{.Name}}\n**Status:** {{.Status}}\n\n## Change History\n{{.ID | EntityHistory}}"
+	defaultStorage := "# {{.Name}}\n**Status:** {{.Status}}\n**Type:** {{.IPAddress}}\n**Total:** {{FormatBytes .TotalDisk}}\n**Node:** {{.Node}}\n**Content:** {{.Nodes}}\n\n## Change History\n{{.ID | EntityHistory}}"
+	defaultDisk := "# {{.Name}}\n**Status:** {{.Status}}\n**Node:** {{.Node}}\n**Size:** {{FormatBytes .TotalDisk}}\n**Model:** {{.IPAddress}}\n**Vendor:** {{.Nodes}}\n\n## Change History\n{{.ID | EntityHistory}}"
+	defaultChangelog := "# Changelog\n\n| Date | Action | Type | Name | Details |\n|------|--------|------|------|--------|\n{{range .Entries}}| {{.Timestamp}} | {{.Action}} | {{.EntityType}} | {{.EntityName}} | {{.Details}} |\n{{end}}"
 
 	db.SaveTemplate("vm", defaultVM)
 	db.SaveTemplate("lxc", defaultLXC)
 	db.SaveTemplate("node", defaultNode)
 	db.SaveTemplate("storage", defaultStorage)
 	db.SaveTemplate("disk", defaultDisk)
+	db.SaveTemplate("changelog", defaultChangelog)
 }
 
 func (db *DB) SaveTemplate(entityType, content string) error {
@@ -116,8 +133,8 @@ func (db *DB) GetSetting(key string) (string, error) {
 
 func (db *DB) GetSyncState(id string) (*internal.SyncState, error) {
 	var s internal.SyncState
-	err := db.Conn.QueryRow("SELECT id, type, hash, wiki_path, archived FROM sync_state WHERE id = ?", id).
-		Scan(&s.ID, &s.Type, &s.Hash, &s.WikiPath, &s.Archived)
+	err := db.Conn.QueryRow("SELECT id, type, hash, wiki_path, archived, entity_data FROM sync_state WHERE id = ?", id).
+		Scan(&s.ID, &s.Type, &s.Hash, &s.WikiPath, &s.Archived, &s.EntityData)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -125,13 +142,13 @@ func (db *DB) GetSyncState(id string) (*internal.SyncState, error) {
 }
 
 func (db *DB) UpdateSyncState(state *internal.SyncState) error {
-	_, err := db.Conn.Exec("INSERT INTO sync_state (id, type, hash, wiki_path, archived) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET hash=excluded.hash, wiki_path=excluded.wiki_path, archived=excluded.archived",
-		state.ID, state.Type, state.Hash, state.WikiPath, state.Archived)
+	_, err := db.Conn.Exec("INSERT INTO sync_state (id, type, hash, wiki_path, archived, entity_data) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET hash=excluded.hash, wiki_path=excluded.wiki_path, archived=excluded.archived, entity_data=excluded.entity_data",
+		state.ID, state.Type, state.Hash, state.WikiPath, state.Archived, state.EntityData)
 	return err
 }
 
 func (db *DB) GetAllSyncStates() ([]internal.SyncState, error) {
-	rows, err := db.Conn.Query("SELECT id, type, hash, wiki_path, archived FROM sync_state")
+	rows, err := db.Conn.Query("SELECT id, type, hash, wiki_path, archived, entity_data FROM sync_state")
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +157,7 @@ func (db *DB) GetAllSyncStates() ([]internal.SyncState, error) {
 	var states []internal.SyncState
 	for rows.Next() {
 		var s internal.SyncState
-		if err := rows.Scan(&s.ID, &s.Type, &s.Hash, &s.WikiPath, &s.Archived); err != nil {
+		if err := rows.Scan(&s.ID, &s.Type, &s.Hash, &s.WikiPath, &s.Archived, &s.EntityData); err != nil {
 			return nil, err
 		}
 		states = append(states, s)
@@ -164,6 +181,80 @@ func (db *DB) SaveHealthHistory(component, itemID, status string, details string
 		component, itemID, status, details,
 	)
 	return err
+}
+
+// ChangelogEntry represents a changelog entry
+type ChangelogEntry struct {
+	ID         int
+	Timestamp  string
+	Action     string
+	EntityType string
+	EntityID   string
+	EntityName string
+	Details    string
+}
+
+// SaveChangelog saves a changelog entry
+func (db *DB) SaveChangelog(action, entityType, entityID, entityName, details string) error {
+	_, err := db.Conn.Exec(
+		"INSERT INTO changelog (action, entity_type, entity_id, entity_name, details) VALUES (?, ?, ?, ?, ?)",
+		action, entityType, entityID, entityName, details,
+	)
+	return err
+}
+
+// GetChangelog retrieves changelog entries
+func (db *DB) GetChangelog(limit int) ([]ChangelogEntry, error) {
+	rows, err := db.Conn.Query(
+		"SELECT id, timestamp, action, entity_type, entity_id, entity_name, details FROM changelog ORDER BY timestamp DESC LIMIT ?",
+		limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var entries []ChangelogEntry
+	for rows.Next() {
+		var e ChangelogEntry
+		if err := rows.Scan(&e.ID, &e.Timestamp, &e.Action, &e.EntityType, &e.EntityID, &e.EntityName, &e.Details); err != nil {
+			return nil, err
+		}
+		entries = append(entries, e)
+	}
+	return entries, nil
+}
+
+// GetEntityChanges retrieves changelog entries for a specific entity
+func (db *DB) GetEntityChanges(entityID string, limit int) ([]ChangelogEntry, error) {
+	rows, err := db.Conn.Query(
+		"SELECT id, timestamp, action, entity_type, entity_id, entity_name, details FROM changelog WHERE entity_id = ? ORDER BY timestamp DESC LIMIT ?",
+		entityID, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var entries []ChangelogEntry
+	for rows.Next() {
+		var e ChangelogEntry
+		if err := rows.Scan(&e.ID, &e.Timestamp, &e.Action, &e.EntityType, &e.EntityID, &e.EntityName, &e.Details); err != nil {
+			return nil, err
+		}
+		entries = append(entries, e)
+	}
+	return entries, nil
+}
+
+// GetEntityByID retrieves entity snapshot from PVE (cached hash data)
+func (db *DB) GetEntityByID(id string) (string, string, string, error) {
+	var idOut, entityType, entityData string
+	err := db.Conn.QueryRow("SELECT id, type, entity_data FROM sync_state WHERE id = ?", id).Scan(&idOut, &entityType, &entityData)
+	if err != nil {
+		return "", "", "", err
+	}
+	return idOut, entityType, entityData, nil
 }
 
 // GetStorageHistory retrieves storage history for a specific storage

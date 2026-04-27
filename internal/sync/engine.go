@@ -3,6 +3,7 @@ package sync
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"log"
 	"strings"
@@ -183,18 +184,26 @@ func (e *Engine) RunSync() error {
 				continue
 			}
 
+			entityJSON, _ := json.Marshal(pveEntity)
 			newState := internal.SyncState{
-				ID:       id,
-				Type:     pveEntity.Type,
-				Hash:     pveEntity.Hash,
-				WikiPath: wikiPath,
-				Archived: false,
+				ID:         id,
+				Type:       pveEntity.Type,
+				Hash:       pveEntity.Hash,
+				WikiPath:   wikiPath,
+				Archived:   false,
+				EntityData: string(entityJSON),
 			}
 			e.DB.UpdateSyncState(&newState)
 			createdCount++
+			e.DB.SaveChangelog("created", string(pveEntity.Type), pveEntity.ID, pveEntity.Name, "Created wiki page")
 			e.log("Successfully created wiki page for %s", pveEntity.ID)
 		} else if state.Hash != pveEntity.Hash {
 			e.log("Updating wiki page for %s (%s) - hash changed", pveEntity.Name, pveEntity.ID)
+
+			_, _, oldEntityData, _ := e.DB.GetEntityByID(id)
+			var oldEntity internal.PVEEntity
+			json.Unmarshal([]byte(oldEntityData), &oldEntity)
+			diff := computeDiff(oldEntity, pveEntity)
 
 			content, err := e.RenderTemplate(pveEntity)
 			if err != nil {
@@ -211,8 +220,11 @@ func (e *Engine) RunSync() error {
 			}
 
 			state.Hash = pveEntity.Hash
+			entityJSON, _ := json.Marshal(pveEntity)
+			state.EntityData = string(entityJSON)
 			e.DB.UpdateSyncState(&state)
 			updatedCount++
+			e.DB.SaveChangelog("updated", string(pveEntity.Type), pveEntity.ID, pveEntity.Name, diff)
 			e.log("Successfully updated wiki page for %s", pveEntity.ID)
 		} else {
 			skippedCount++
@@ -224,8 +236,9 @@ func (e *Engine) RunSync() error {
 		_, inPVE := pveMap[id]
 
 		if !inPVE && !state.Archived {
-			dateSuffix := time.Now().Format("02012006")
-			archivePath := fmt.Sprintf("%s/archive/%s/%s-%s", baseFolder, state.Type, id, dateSuffix)
+			dateSuffix := time.Now().Format("2006-01-02")
+			extractName := strings.ReplaceAll(state.WikiPath, "pve2wiki/", "")
+			archivePath := fmt.Sprintf("%s/archive/%s/%s - %s", baseFolder, state.Type, extractName, dateSuffix)
 
 			e.log("Archiving wiki page for deleted entity %s to %s", id, archivePath)
 
@@ -238,7 +251,14 @@ func (e *Engine) RunSync() error {
 			state.WikiPath = archivePath
 			state.Archived = true
 			e.DB.UpdateSyncState(&state)
+			e.DB.SaveChangelog("deleted", string(state.Type), state.ID, id, "Moved to archive")
+			e.log("Successfully archived wiki page for deleted entity %s", id)
 		}
+	}
+
+	// Update changelog wiki page
+	if err := e.syncChangelog(); err != nil {
+		e.log("Failed to update changelog page: %v", err)
 	}
 
 	e.log("Sync cycle completed successfully.")
@@ -299,6 +319,10 @@ func (e *Engine) RenderTemplate(entity internal.PVEEntity) (string, error) {
 		},
 		"FormatMB":    formatMB,
 		"FormatBytes": proxmox.FormatBytes,
+		"EntityHistory": func(id string) string {
+			history, _ := e.GetEntityHistory(id)
+			return history
+		},
 	}).Parse(templateStr)
 	if err != nil {
 		return "", err
@@ -312,4 +336,106 @@ func (e *Engine) RenderTemplate(entity internal.PVEEntity) (string, error) {
 	}
 
 	return buf.String(), nil
+}
+
+// GetEntityHistory returns formatted history string for an entity
+func (e *Engine) GetEntityHistory(entityID string) (string, error) {
+	entries, err := e.DB.GetEntityChanges(entityID, 10)
+	if err != nil || len(entries) == 0 {
+		return "", nil
+	}
+
+	var history string
+	for _, entry := range entries {
+		timestamp := entry.Timestamp
+		if len(timestamp) > 10 {
+			timestamp = timestamp[:10]
+		}
+		details := entry.Details
+		if details == "" {
+			details = "Updated wiki page"
+		}
+		if entry.Action == "updated" {
+			history += fmt.Sprintf("**%s:** Updated - %s\n", timestamp, details)
+		} else {
+			history += fmt.Sprintf("**%s:** %s", timestamp, entry.Action)
+			if entry.Action == "deleted" {
+				history += " (archived)\n"
+			} else {
+				history += "\n"
+			}
+		}
+	}
+	return history, nil
+}
+
+// ChangelogData holds changelog entries for the template
+type ChangelogData struct {
+	Entries []config.ChangelogEntry
+}
+
+// syncChangelog syncs the changelog to Wiki.js
+func (e *Engine) syncChangelog() error {
+	entries, err := e.DB.GetChangelog(50)
+	if err != nil {
+		return err
+	}
+
+	changelogData := ChangelogData{Entries: entries}
+
+	templateStr, err := e.DB.GetTemplate("changelog")
+	if err != nil || templateStr == "" {
+		templateStr = "# Changelog\n\n| Date | Action | Type | Name | Details |\n|------|--------|------|------|--------|\n{{range .Entries}}| {{.Timestamp}} | {{.Action}} | {{.EntityType}} | {{.EntityName}} | {{.Details}} |\n{{end}}"
+	}
+
+	tmpl, err := template.New("changelog").Parse(templateStr)
+	if err != nil {
+		return err
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, changelogData); err != nil {
+		return err
+	}
+
+	content := buf.String()
+
+	// Try to update existing changelog page, create if not exists
+	err = e.Wiki.UpdatePage("pve2wiki/changelog", content)
+	if err != nil {
+		// Create if update fails
+		err = e.Wiki.CreatePage("pve2wiki/changelog", content, "Changelog")
+		if err != nil {
+			return err
+		}
+	}
+
+	e.log("Updated changelog page with %d entries", len(entries))
+	return nil
+}
+
+// computeDiff compares old and new entity values and returns diff details
+func computeDiff(oldE internal.PVEEntity, newE internal.PVEEntity) string {
+	var changes []string
+
+	if oldE.Status != newE.Status {
+		changes = append(changes, fmt.Sprintf("status: %s → %s", oldE.Status, newE.Status))
+	}
+	if oldE.Cores != newE.Cores {
+		changes = append(changes, fmt.Sprintf("cores: %d → %d", oldE.Cores, newE.Cores))
+	}
+	if oldE.MemoryMB != newE.MemoryMB {
+		changes = append(changes, fmt.Sprintf("ram: %dMB → %dMB", oldE.MemoryMB, newE.MemoryMB))
+	}
+	if oldE.IPAddress != newE.IPAddress {
+		changes = append(changes, fmt.Sprintf("ip: %s → %s", oldE.IPAddress, newE.IPAddress))
+	}
+	if oldE.Node != newE.Node {
+		changes = append(changes, fmt.Sprintf("node: %s → %s", oldE.Node, newE.Node))
+	}
+
+	if len(changes) == 0 {
+		return "Updated wiki page"
+	}
+	return strings.Join(changes, ", ")
 }
