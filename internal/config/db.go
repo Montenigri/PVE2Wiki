@@ -41,6 +41,23 @@ func (db *DB) migrate() error {
 			wiki_path TEXT,
 			archived BOOLEAN DEFAULT 0
 		);`,
+		`CREATE TABLE IF NOT EXISTS storage_history (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			node TEXT,
+			storage_name TEXT,
+			timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+			total_bytes INTEGER,
+			used_bytes INTEGER,
+			content_types TEXT
+		);`,
+		`CREATE TABLE IF NOT EXISTS health_history (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			component TEXT,
+			item_id TEXT,
+			timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+			status TEXT,
+			details TEXT
+		);`,
 	}
 
 	for _, q := range queries {
@@ -56,13 +73,17 @@ func (db *DB) migrate() error {
 }
 
 func (db *DB) InsertDefaultTemplates() {
-	defaultVM := "# {{.Name}}\n**Status:** {{.Status}}\n**IP:** {{.IPAddress}}\n**Cores:** {{.Cores}}\n**RAM:** {{.MemoryMB}} MB"
-	defaultLXC := "# {{.Name}}\n**Status:** {{.Status}}\n**IP:** {{.IPAddress}}\n**Cores:** {{.Cores}}\n**RAM:** {{.MemoryMB}} MB"
+	defaultVM := "# {{.Name}}\n**Status:** {{.Status}}\n**IP:** {{.IPAddress}}\n**Cores:** {{.Cores}}\n**RAM:** {{FormatMB .MemoryMB}}"
+	defaultLXC := "# {{.Name}}\n**Status:** {{.Status}}\n**IP:** {{.IPAddress}}\n**Cores:** {{.Cores}}\n**RAM:** {{FormatMB .MemoryMB}}"
 	defaultNode := "# {{.Name}}\n**Status:** {{.Status}}"
-	
+	defaultStorage := "# {{.Name}}\n**Status:** {{.Status}}\n**Type:** {{.IPAddress}}\n**Total:** {{FormatBytes .TotalDisk}}\n**Node:** {{.Node}}\n**Content:** {{.Nodes}}"
+	defaultDisk := "# {{.Name}}\n**Status:** {{.Status}}\n**Node:** {{.Node}}\n**Size:** {{FormatBytes .TotalDisk}}\n**Model:** {{.IPAddress}}\n**Vendor:** {{.Nodes}}"
+
 	db.SaveTemplate("vm", defaultVM)
 	db.SaveTemplate("lxc", defaultLXC)
 	db.SaveTemplate("node", defaultNode)
+	db.SaveTemplate("storage", defaultStorage)
+	db.SaveTemplate("disk", defaultDisk)
 }
 
 func (db *DB) SaveTemplate(entityType, content string) error {
@@ -125,4 +146,66 @@ func (db *DB) GetAllSyncStates() ([]internal.SyncState, error) {
 		states = append(states, s)
 	}
 	return states, nil
+}
+
+// SaveStorageHistory saves storage statistics to history table
+func (db *DB) SaveStorageHistory(node, storageName string, totalBytes, usedBytes int64, contentTypes string) error {
+	_, err := db.Conn.Exec(
+		"INSERT INTO storage_history (node, storage_name, total_bytes, used_bytes, content_types) VALUES (?, ?, ?, ?, ?)",
+		node, storageName, totalBytes, usedBytes, contentTypes,
+	)
+	return err
+}
+
+// SaveHealthHistory saves health status to history table
+func (db *DB) SaveHealthHistory(component, itemID, status string, details string) error {
+	_, err := db.Conn.Exec(
+		"INSERT INTO health_history (component, item_id, status, details) VALUES (?, ?, ?, ?)",
+		component, itemID, status, details,
+	)
+	return err
+}
+
+// GetStorageHistory retrieves storage history for a specific storage
+func (db *DB) GetStorageHistory(node, storageName string, limit int) ([]internal.StorageHistory, error) {
+	rows, err := db.Conn.Query(
+		"SELECT node, storage_name, timestamp, total_bytes, used_bytes, content_types FROM storage_history WHERE node = ? AND storage_name = ? ORDER BY timestamp DESC LIMIT ?",
+		node, storageName, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var history []internal.StorageHistory
+	for rows.Next() {
+		var h internal.StorageHistory
+		if err := rows.Scan(&h.Node, &h.StorageName, &h.Timestamp, &h.TotalBytes, &h.UsedBytes, &h.ContentTypes); err != nil {
+			return nil, err
+		}
+		history = append(history, h)
+	}
+	return history, nil
+}
+
+// GetHealthHistory retrieves health history for a specific component/item
+func (db *DB) GetHealthHistory(component, itemID string, limit int) ([]internal.HealthHistory, error) {
+	rows, err := db.Conn.Query(
+		"SELECT component, item_id, timestamp, status, details FROM health_history WHERE component = ? AND item_id = ? ORDER BY timestamp DESC LIMIT ?",
+		component, itemID, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var history []internal.HealthHistory
+	for rows.Next() {
+		var h internal.HealthHistory
+		if err := rows.Scan(&h.Component, &h.ItemID, &h.Timestamp, &h.Status, &h.Details); err != nil {
+			return nil, err
+		}
+		history = append(history, h)
+	}
+	return history, nil
 }

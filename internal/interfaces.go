@@ -8,18 +8,21 @@ const (
 	TypeVM      EntityType = "vm"
 	TypeLXC     EntityType = "lxc"
 	TypeStorage EntityType = "storage"
+	TypeDisk    EntityType = "disk"
 )
 
 // PVEEntity represents a normalized resource from Proxmox
 type PVEEntity struct {
 	ID        string     // e.g., "100", "pve1"
 	Name      string     // e.g., "web-server"
-	Type      EntityType // "vm", "lxc", "node", "storage"
+	Type      EntityType // "vm", "lxc", "node", "storage", "disk"
 	Status    string     // "running", "stopped"
 	Node      string     // which node it's on
 	Cores     int
 	MemoryMB  int
-	IPAddress string // "N/A" if guest agent missing
+	TotalDisk int64  // raw bytes for disks, 0 for others
+	IPAddress string // Stores content types for storage, model for disks
+	Nodes     string // Comma-separated list of nodes (for storage templates)
 	Hash      string // MD5 or SHA256 of the above fields to detect changes
 }
 
@@ -29,6 +32,9 @@ type InfrastructureProvider interface {
 	GetVMs() ([]PVEEntity, error)
 	GetLXCs() ([]PVEEntity, error)
 	GetStorage() ([]PVEEntity, error)
+	GetClusterStatus() ([]PVEEntity, error)
+	GetCephHealth() (*PVEEntity, error)
+	GetDisks() ([]PVEEntity, error)
 }
 
 // WikiProvider defines methods to push documentation
@@ -46,4 +52,23 @@ type SyncState struct {
 	Hash     string
 	WikiPath string
 	Archived bool
+}
+
+// StorageHistory tracks storage statistics over time
+type StorageHistory struct {
+	Node         string
+	StorageName  string
+	Timestamp    string // Stored as string for simplicity, could be time.Time
+	TotalBytes   int64
+	UsedBytes    int64
+	ContentTypes string // Comma-separated list of content types (images, rootdir, vztmpl, etc)
+}
+
+// HealthHistory tracks health status of components over time
+type HealthHistory struct {
+	Component string // "ceph", "corosync", "node", "disk"
+	ItemID    string // e.g. "OSD.4" or "/dev/sda"
+	Timestamp string // Stored as string for simplicity
+	Status    string // e.g. "HEALTH_OK", "SMART_FAILED", "PASSED"
+	Details   string // JSON details or descriptive text
 }

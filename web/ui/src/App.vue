@@ -19,7 +19,23 @@
       </div>
       <p><strong>Last Sync:</strong> {{ stats.lastSync }}</p>
       <div class="actions">
-        <button @click="triggerSync" class="btn-primary">Scan Now / Init</button>
+        <button 
+          @click="triggerSync" 
+          class="btn-primary"
+          :disabled="isSyncing"
+        >
+          {{ isSyncing ? 'Verifica in corso...' : 'Scan Now / Init' }}
+        </button>
+        
+        <!-- Log di sincronizzazione -->
+        <div v-if="syncLog.length > 0" class="sync-log">
+          <h4>Log operazioni:</h4>
+          <ul class="log-list">
+            <li v-for="(entry, index) in syncLog.slice(-5)" :key="index">{{ entry }}</li>
+          </ul>
+          <small class="log-tip">Mostrando gli ultimi 5 elementi</small>
+        </div>
+        
         <span class="status-msg">{{ syncStatus }}</span>
       </div>
     </div>
@@ -90,6 +106,17 @@
         <span class="status-msg">{{ templateStatus }}</span>
       </div>
 
+      <!-- Lista dei tag disponibili -->
+      <div v-if="availableTags.length > 0" class="tags-helper">
+        <h4>Tag disponibili per {{ selectedTemplateTypeLabel }}:</h4>
+        <div class="tags-list">
+          <span v-for="tag in availableTags" :key="tag" class="tag-item">
+            {{ tag }}
+          </span>
+        </div>
+        <small class="tags-tip">Copia e incolla questi tag nel tuo template</small>
+      </div>
+
       <div class="split-pane">
         <div class="editor-pane">
           <h3>Markdown Editor</h3>
@@ -113,6 +140,11 @@ const saveStatus = ref('')
 const templateStatus = ref('')
 const selectedTemplateType = ref('vm')
 
+// Nuovi stati per il logging e avanzamento
+const isSyncing = ref(false)
+const syncLog = ref([])
+const syncProgress = ref(0) // 0-100%
+
 const stats = ref({ vms: 0, lxcs: 0, nodes: 0, storage: 0, lastSync: 'never' })
 
 const settings = ref({
@@ -123,6 +155,49 @@ const settings = ref({
 
 const templates = ref({
   vm: '', lxc: '', node: '', storage: ''
+})
+
+// Definizioni dei tag disponibili per ogni tipo di template
+const templateTags = {
+  vm: [
+    '{{.Name}}', '{{.ID}}', '{{.Status}}', '{{.Cores}}', '{{.MaxCores}}',
+    '{{.Memory}}', '{{.MaxMemory}}', '{{.Uptime}}', '{{.Tags}}', '{{.Template}}',
+    '{{.OS}}', '{{.Disk}}', '{{.Network}}', '{{.CPULoad}}', '{{.MemUsed}}'
+  ],
+  lxc: [
+    '{{.Name}}', '{{.ID}}', '{{.Status}}', '{{.Cores}}', '{{.MaxCores}}',
+    '{{.Memory}}', '{{.MaxMemory}}', '{{.Uptime}}', '{{.Tags}}', '{{.Template}}',
+    '{{.Hostname}}', '{{.RootFS}}', '{{.Swap}}', '{{.IPAddress}}'
+  ],
+  node: [
+    '{{.Name}}', '{{.ID}}', '{{.Uptime}}', '{{.CPU}}', '{{.MaxCPU}}',
+    '{{.Memory}}', '{{.MaxMemory}}', '{{.Disk}}', '{{.LoadAvg}}', '{{.Kernel}}',
+    '{{.PVEVersion}}', '{{.SSL}}'
+  ],
+  storage: [
+    '{{.Name}}', '{{.ID}}', '{{.Type}}', '{{.Used}}', '{{.Total}}', '{{.Available}}',
+    '{{.UsedPercent}}', '{{.Content}}', '{{.Nodes}}', '{{.Disabled}}', '{{.Shared}}'
+  ],
+  health: [
+    '{{.Component}}', '{{.ItemID}}', '{{.Status}}', '{{.Details}}'
+  ]
+}
+
+// Computed per ottenere il label del tipo di template selezionato
+const selectedTemplateTypeLabel = computed(() => {
+  const labels = {
+    vm: 'Virtual Machine (VM)',
+    lxc: 'Linux Container (LXC)',
+    node: 'Proxmox Node',
+    storage: 'Storage / Datastore',
+    health: 'Health Status'
+  }
+  return labels[selectedTemplateType.value] || selectedTemplateType.value
+})
+
+// Computed per ottenere i tag disponibili basati sul tipo selezionato
+const availableTags = computed(() => {
+  return templateTags[selectedTemplateType.value] || []
 })
 
 const fetchStats = async () => {
@@ -178,14 +253,71 @@ const saveTemplates = async () => {
 }
 
 const triggerSync = async () => {
-  syncStatus.value = 'Sync triggered in background...'
+  isSyncing.value = true
+  syncLog.value = ['Starting API verification...']
+  
   try {
-    const res = await fetch('/api/sync/now', { method: 'POST' })
+    // Helper function for fetch with timeout
+    const fetchWithTimeout = async (url, options = {}, timeoutMs = 5000) => {
+      const controller = new AbortController()
+      const id = setTimeout(() => controller.abort(), timeoutMs)
+      
+      try {
+        const response = await fetch(url, {
+          ...options,
+          signal: controller.signal
+        })
+        clearTimeout(id)
+        return response
+      } catch (error) {
+        clearTimeout(id)
+        if (error.name === 'AbortError') {
+          throw new Error(`Request timed out after ${timeoutMs}ms`)
+        }
+        throw error
+      }
+    }
+    
+    // Step 1: Test Proxmox connection
+    syncLog.value = [...syncLog.value, 'Checking Proxmox connection...']
+    const proxmoxRes = await fetchWithTimeout('/api/test/proxmox')
+    const proxmoxData = await proxmoxRes.json()
+    
+    if (proxmoxRes.status !== 200) {
+      throw new Error(proxmoxData.error || 'Proxmox API unreachable')
+    }
+    syncLog.value = [...syncLog.value, '✅ Proxmox API reachable']
+    
+    // Step 2: Test Wiki.js connection
+    syncLog.value = [...syncLog.value, 'Checking Wiki.js connection...']
+    const wikiRes = await fetchWithTimeout('/api/test/wiki')
+    const wikiData = await wikiRes.json()
+    
+    if (wikiRes.status !== 200) {
+      throw new Error(wikiData.error || 'Wiki.js API unreachable')
+    }
+    syncLog.value = [...syncLog.value, '✅ Wiki.js API reachable']
+    
+    // Step 3: Start actual sync
+    syncLog.value = [...syncLog.value, 'Starting synchronization...']
+    
+    const res = await fetchWithTimeout('/api/sync/now', { method: 'POST' }, 10000) // 10s for sync trigger
     const data = await res.json()
-    if (data.error) syncStatus.value = `Error: ${data.error}`
-    else setTimeout(fetchStats, 2000) // Refresh stats after 2s
+    
+    if (data.error) {
+      syncLog.value = [...syncLog.value, `ERROR: ${data.error}`]
+    } else {
+      syncLog.value = [...syncLog.value, 'Synchronization started in background...']
+      // Update statistics after a brief delay
+      setTimeout(async () => {
+        await fetchStats()
+        syncLog.value = [...syncLog.value, `Synchronization completed! Last updated: ${new Date().toLocaleTimeString()}`]
+      }, 3000)
+    }
   } catch (e) {
-    syncStatus.value = 'Error syncing'
+    syncLog.value = [...syncLog.value, `❌ ERROR: ${String(e)}`]
+  } finally {
+    isSyncing.value = false
   }
 }
 
@@ -193,10 +325,42 @@ const livePreview = computed(() => {
   let txt = templates.value[selectedTemplateType.value] || ''
   return txt
     .replace(/\{\{\.Name\}\}/g, 'my-demo-resource')
-    .replace(/\{\{\.IPAddress\}\}/g, '192.168.1.100')
+    .replace(/\{\{\.ID\}\}/g, '101')
     .replace(/\{\{\.Status\}\}/g, 'running')
     .replace(/\{\{\.Cores\}\}/g, '4')
-    .replace(/\{\{\.MemoryMB\}\}/g, '4096')
+    .replace(/\{\{\.MaxCores\}\}/g, '4')
+    .replace(/\{\{\.Memory\}\}/g, '4096 MB')
+    .replace(/\{\{\.MaxMemory\}\}/g, '4096 MB')
+    .replace(/\{\{\.Uptime\}\}/g, '5 days')
+    .replace(/\{\{\.Tags\}\}/g, 'production,web')
+    .replace(/\{\{\.Template\}\}/g, 'ubuntu-22.04')
+    .replace(/\{\{\.OS\}\}/g, 'ubuntu')
+    .replace(/\{\{\.Disk\}\}/g, '20 GB')
+    .replace(/\{\{\.Network\}\}/g, 'eth0: 192.168.1.100')
+    .replace(/\{\{\.CPULoad\}\}/g, '25%')
+    .replace(/\{\{\.MemUsed\}\}/g, '2048 MB')
+    .replace(/\{\{\.Hostname\}\}/g, 'my-container')
+    .replace(/\{\{\.RootFS\}\}/g, 'ext4')
+    .replace(/\{\{\.Swap\}\}/g, '512 MB')
+    .replace(/\{\{\.IPAddress\}\}/g, '192.168.1.100')
+    .replace(/\{\{\.CPU\}\}/g, 'Intel Xeon')
+    .replace(/\{\{\.MaxCPU\}\}/g, '8')
+    .replace(/\{\{\.Memory\}/g, '32 GB')
+    .replace(/\{\{\.MaxMemory\}\}/g, '32 GB')
+    .replace(/\{\{\.Disk\}\}/g, '500 GB SSD')
+    .replace(/\{\{\.LoadAvg\}\}/g, '1.2')
+    .replace(/\{\{\.Kernel\}\}/g, 'Linux 5.15')
+    .replace(/\{\{\.PVEVersion\}\}/g, '7.4-1')
+    .replace(/\{\{\.SSL\}\}/g, 'valid')
+    .replace(/\{\{\.Type\}\}/g, 'dir')
+    .replace(/\{\{\.Used\}\}/g, '45.2 GB')
+    .replace(/\{\{\.Total\}\}/g, '100 GB')
+    .replace(/\{\{\.Available\}\}/g, '54.8 GB')
+    .replace(/\{\{\.UsedPercent\}\}/g, '45%')
+    .replace(/\{\{\.Content\}\}/g, 'images,rootdir')
+    .replace(/\{\{\.Nodes\}\}/g, 'node1,node2')
+    .replace(/\{\{\.Disabled\}\}/g, 'false')
+    .replace(/\{\{\.Shared\}\}/g, 'true')
 })
 
 onMounted(() => {
@@ -226,4 +390,49 @@ nav button.active { background: #007bff; color: white; border-color: #0056b3; }
 .preview-box { background: #f8f9fa; padding: 15px; border: 1px solid #dee2e6; border-radius: 4px; min-height: 400px; white-space: pre-wrap; }
 .template-selector { margin-bottom: 15px; }
 .template-selector select { padding: 8px; font-size: 16px; }
+.tags-helper { margin: 20px 0; padding: 15px; background-color: #e9ecef; border-radius: 4px; }
+.tags-helper h4 { margin-top: 0; color: #495057; }
+.tags-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.tag-item {
+  background: #007bff;
+  color: white;
+  padding: 4px 8px;
+  border-radius: 3px;
+  font-size: 0.85em;
+  font-family: monospace;
+}
+.tags-tip { display: block; margin-top: 10px; color: #6c757d; font-style: italic; }
+.progress-container {
+  margin: 15px 0;
+  width: 100%;
+}
+.progress-bar {
+  background-color: #e9ecef;
+  border-radius: 4px;
+  height: 20px;
+  overflow: hidden;
+}
+.progress-fill {
+  background-color: #28a745;
+  height: 100%;
+  width: 0%;
+  transition: width 0.3s ease;
+}
+.sync-log {
+  margin-top: 15px;
+  padding: 10px;
+  background-color: #f8f9fa;
+  border-radius: 4px;
+  border-left: 3px solid #007bff;
+}
+.log-list {
+  margin: 5px 0;
+  padding-left: 20px;
+  font-size: 0.9em;
+}
+.log-tip {
+  color: #6c757d;
+  display: block;
+  margin-top: 5px;
+}
 </style>

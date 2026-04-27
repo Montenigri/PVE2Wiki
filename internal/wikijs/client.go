@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 )
@@ -43,9 +44,6 @@ func (w *WikiClient) CreatePage(path string, content string, title string) error
 					slug
 					message
 				}
-				page {
-					id
-				}
 			}
 		}
 	}`
@@ -60,7 +58,6 @@ func (w *WikiClient) CreatePage(path string, content string, title string) error
 }
 
 func (w *WikiClient) UpdatePage(path string, content string) error {
-	// First fetch the page ID by path
 	pageID, err := w.getPageID(path)
 	if err != nil {
 		return err
@@ -72,6 +69,8 @@ func (w *WikiClient) UpdatePage(path string, content string) error {
 			update(
 				id: $id
 				content: $content
+				locale: "en"
+				tags: []
 			) {
 				responseResult {
 					succeeded
@@ -146,20 +145,23 @@ func (w *WikiClient) DeletePage(path string) error {
 	return w.executeGraphQL(query, variables)
 }
 
+func (w *WikiClient) GetPageIDForTest(path string) (int, error) {
+	return w.getPageID(path)
+}
+
 func (w *WikiClient) getPageID(path string) (int, error) {
 	query := `
-	query($path: String!) {
+	query {
 		pages {
-			singleByPath(path: $path, locale: "en") {
+			list {
 				id
+				path
 			}
 		}
 	}`
-	variables := map[string]interface{}{"path": path}
-	
+
 	payload := map[string]interface{}{
-		"query":     query,
-		"variables": variables,
+		"query": query,
 	}
 	body, _ := json.Marshal(payload)
 
@@ -173,18 +175,32 @@ func (w *WikiClient) getPageID(path string) (int, error) {
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode != 200 {
+		body, _ := io.ReadAll(resp.Body)
+		return 0, fmt.Errorf("getPageID failed: status %d, body: %s", resp.StatusCode, string(body))
+	}
+
 	var result struct {
 		Data struct {
 			Pages struct {
-				SingleByPath struct {
-					ID int `json:"id"`
-				} `json:"singleByPath"`
+				List []struct {
+					ID   int    `json:"id"`
+					Path string `json:"path"`
+				} `json:"list"`
 			} `json:"pages"`
 		} `json:"data"`
 	}
 
-	json.NewDecoder(resp.Body).Decode(&result)
-	return result.Data.Pages.SingleByPath.ID, nil
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return 0, fmt.Errorf("getPageID failed to parse: %v", err)
+	}
+
+	for _, p := range result.Data.Pages.List {
+		if p.Path == path {
+			return p.ID, nil
+		}
+	}
+	return 0, fmt.Errorf("page not found: %s", path)
 }
 
 func (w *WikiClient) executeGraphQL(query string, variables map[string]interface{}) error {
@@ -212,8 +228,46 @@ func (w *WikiClient) executeGraphQL(query string, variables map[string]interface
 	}
 	defer resp.Body.Close()
 
+	bodyBytes, _ := io.ReadAll(resp.Body)
+
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("GraphQL error: status code %d", resp.StatusCode)
+		return fmt.Errorf("GraphQL error: status code %d, body: %s", resp.StatusCode, string(bodyBytes))
+	}
+
+	var result map[string]interface{}
+	if err := json.Unmarshal(bodyBytes, &result); err != nil {
+		return fmt.Errorf("failed to parse response: %v", err)
+	}
+
+	if errors, ok := result["errors"].([]interface{}); ok && len(errors) > 0 {
+		errMsg := ""
+		for _, e := range errors {
+			if errMap, ok := e.(map[string]interface{}); ok {
+				errMsg += fmt.Sprintf("%v ", errMap["message"])
+			}
+		}
+		return fmt.Errorf("GraphQL errors: %s", errMsg)
+	}
+
+	if data, ok := result["data"].(map[string]interface{}); ok {
+		if pages, ok := data["pages"].(map[string]interface{}); ok {
+			for mutationName, mutationValue := range pages {
+				if mutationValue == nil {
+					return fmt.Errorf("Wiki.js mutation '%s' returned null", mutationName)
+				}
+				mutationMap, ok := mutationValue.(map[string]interface{})
+				if !ok {
+					return fmt.Errorf("Wiki.js mutation '%s' returned unexpected response type", mutationName)
+				}
+				if responseResult, ok := mutationMap["responseResult"].(map[string]interface{}); ok {
+					if succeeded, ok := responseResult["succeeded"].(bool); ok && !succeeded {
+						if msg, ok := responseResult["message"].(string); ok && msg != "" {
+							return fmt.Errorf("Wiki.js %s failed: %s", mutationName, msg)
+						}
+					}
+				}
+			}
+		}
 	}
 
 	return nil

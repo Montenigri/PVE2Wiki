@@ -1,0 +1,31 @@
+2026/04/26 11:19:18 Starting background scheduler...
+
+   ____    __
+  / __/___/ /  ___
+ / _// __/ _ \/ _ \
+/___/\__/_//_/\___/ v4.15.0
+High performance, minimalist Go web framework
+https://echo.labstack.com
+____________________________________O/_______
+                                    O\
+2026/04/26 11:19:18 Scheduler waiting 15 minutes before next sync...
+⇨ http server started on [::]:8080
+2026/04/26 11:19:49 Starting sync cycle...
+{"time":"2026-04-26T11:19:49.761147593+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"POST","uri":"/api/sync/now","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":1624379,"latency_human":"1.624379ms","bytes_in":0,"bytes_out":42}
+2026/04/26 11:19:49 Creating wiki page for pve (pve)
+{"time":"2026-04-26T11:19:51.917595677+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/api/stats","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":3637721,"latency_human":"3.637721ms","bytes_in":0,"bytes_out":80}
+2026/04/26 11:19:50 Sync cycle completed successfully.
+{"time":"2026-04-26T11:19:55.156058323+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":2795542,"latency_human":"2.795542ms","bytes_in":0,"bytes_out":385}
+{"time":"2026-04-26T11:19:55.171073128+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/assets/index-ccd0e260.js","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":1738483,"latency_human":"1.738483ms","bytes_in":0,"bytes_out":76011}
+{"time":"2026-04-26T11:19:55.171257783+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/assets/index-6940effd.css","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":101671,"latency_human":"101.671µs","bytes_in":0,"bytes_out":2896}
+{"time":"2026-04-26T11:19:55.185260618+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/api/stats","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":4038358,"latency_human":"4.038358ms","bytes_in":0,"bytes_out":80}
+{"time":"2026-04-26T11:19:55.193878575+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/api/templates","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":10035437,"latency_human":"10.035437ms","bytes_in":0,"bytes_out":298}
+{"time":"2026-04-26T11:19:55.200640319+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/api/settings","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":19328523,"latency_human":"19.328523ms","bytes_in":0,"bytes_out":774}
+{"time":"2026-04-26T11:19:57.212804724+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":127320,"latency_human":"127.32µs","bytes_in":0,"bytes_out":385}
+{"time":"2026-04-26T11:19:57.224769628+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/assets/index-6940effd.css","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":67473,"latency_human":"67.473µs","bytes_in":0,"bytes_out":2896}
+{"time":"2026-04-26T11:19:57.224853648+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/assets/index-ccd0e260.js","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":217846,"latency_human":"217.846µs","bytes_in":0,"bytes_out":76011}
+{"time":"2026-04-26T11:19:57.232698303+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/api/stats","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":2205699,"latency_human":"2.205699ms","bytes_in":0,"bytes_out":80}
+{"time":"2026-04-26T11:19:57.23693547+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/api/templates","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":6063497,"latency_human":"6.063497ms","bytes_in":0,"bytes_out":298}
+{"time":"2026-04-26T11:19:57.24005218+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/api/settings","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":9281155,"latency_human":"9.281155ms","bytes_in":0,"bytes_out":774}
+{"time":"2026-04-26T11:19:58.503798127+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/api/test/proxmox","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":200,"error":"","latency":11949641,"latency_human":"11.949641ms","bytes_in":0,"bytes_out":38}
+{"time":"2026-04-26T11:19:58.521490996+02:00","id":"","remote_ip":"::1","host":"localhost:8080","method":"GET","uri":"/api/test/wiki","user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36","status":500,"error":"","latency":13533102,"latency_human":"13.533102ms","bytes_in":0,"bytes_out":40}
