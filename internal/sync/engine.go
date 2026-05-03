@@ -179,24 +179,47 @@ func (e *Engine) RunSync() error {
 
 			err = e.Wiki.CreatePage(wikiPath, content, title)
 			if err != nil {
-				e.log("Failed to create wiki page for %s: %v", pveEntity.ID, err)
-				skippedCount++
-				continue
+				if strings.Contains(err.Error(), "entry already exists") || strings.Contains(err.Error(), "already exists") {
+					e.log("Page exists, updating instead: %s", pveEntity.ID)
+					err = e.Wiki.UpdatePage(wikiPath, content)
+					if err != nil {
+						e.log("Failed to update wiki page for %s: %v", pveEntity.ID, err)
+						skippedCount++
+						continue
+					}
+					entityJSON, _ := json.Marshal(pveEntity)
+					newState := internal.SyncState{
+						ID:         id,
+						Type:       pveEntity.Type,
+						Hash:       pveEntity.Hash,
+						WikiPath:   wikiPath,
+						Archived:   false,
+						EntityData: string(entityJSON),
+					}
+					e.DB.UpdateSyncState(&newState)
+					updatedCount++
+					e.DB.SaveChangelog("updated", string(pveEntity.Type), pveEntity.ID, pveEntity.Name, "Refreshed template")
+					e.log("Successfully refreshed wiki page for %s", pveEntity.ID)
+				} else {
+					e.log("Failed to create wiki page for %s: %v", pveEntity.ID, err)
+					skippedCount++
+					continue
+				}
+			} else {
+				entityJSON, _ := json.Marshal(pveEntity)
+				newState := internal.SyncState{
+					ID:         id,
+					Type:       pveEntity.Type,
+					Hash:       pveEntity.Hash,
+					WikiPath:   wikiPath,
+					Archived:   false,
+					EntityData: string(entityJSON),
+				}
+				e.DB.UpdateSyncState(&newState)
+				createdCount++
+				e.DB.SaveChangelog("created", string(pveEntity.Type), pveEntity.ID, pveEntity.Name, "Created wiki page")
+				e.log("Successfully created wiki page for %s", pveEntity.ID)
 			}
-
-			entityJSON, _ := json.Marshal(pveEntity)
-			newState := internal.SyncState{
-				ID:         id,
-				Type:       pveEntity.Type,
-				Hash:       pveEntity.Hash,
-				WikiPath:   wikiPath,
-				Archived:   false,
-				EntityData: string(entityJSON),
-			}
-			e.DB.UpdateSyncState(&newState)
-			createdCount++
-			e.DB.SaveChangelog("created", string(pveEntity.Type), pveEntity.ID, pveEntity.Name, "Created wiki page")
-			e.log("Successfully created wiki page for %s", pveEntity.ID)
 		} else if state.Hash != pveEntity.Hash {
 			e.log("Updating wiki page for %s (%s) - hash changed (old: %s, new: %s)", pveEntity.Name, pveEntity.ID, state.Hash[:8], pveEntity.Hash[:8])
 
@@ -325,6 +348,24 @@ func (e *Engine) RenderTemplate(entity internal.PVEEntity) (string, error) {
 		"EntityHistory": func(id string) string {
 			history, _ := e.GetEntityHistory(id)
 			return history
+		},
+		"PCIMainDevices": func(pci []internal.PCIInfo) []internal.PCIInfo {
+			var result []internal.PCIInfo
+			for _, p := range pci {
+				if p.DeviceName != "" {
+					result = append(result, p)
+				}
+			}
+			return result
+		},
+		"PCIOtherDevices": func(pci []internal.PCIInfo) []internal.PCIInfo {
+			var result []internal.PCIInfo
+			for _, p := range pci {
+				if p.DeviceName == "" {
+					result = append(result, p)
+				}
+			}
+			return result
 		},
 	}).Parse(templateStr)
 	if err != nil {

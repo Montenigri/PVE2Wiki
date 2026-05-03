@@ -90,7 +90,40 @@ func (db *DB) migrate() error {
 func (db *DB) InsertDefaultTemplates() {
 	defaultVM := "# {{.Name}}\n**Status:** {{.Status}}\n**IP:** {{.IPAddress}}\n**Cores:** {{.Cores}}\n**RAM:** {{FormatMB .MemoryMB}}\n\n## Change History\n{{.ID | EntityHistory}}"
 	defaultLXC := "# {{.Name}}\n**Status:** {{.Status}}\n**IP:** {{.IPAddress}}\n**Cores:** {{.Cores}}\n**RAM:** {{FormatMB .MemoryMB}}\n\n## Change History\n{{.ID | EntityHistory}}"
-	defaultNode := "# {{.Name}}\n**Status:** {{.Status}}\n\n## Change History\n{{.ID | EntityHistory}}"
+	defaultNode := `# {{.Name}}
+**Status:** {{.Status}}
+**RAM:** {{FormatMB .MemoryMB}}
+
+## Hardware
+
+{{if .HardwareInfo}}{{range .HardwareInfo.Networks}}
+### Network: {{.Name}}
+- **Type:** {{.Type}}
+- **Status:** {{.Status}}
+- **MAC:** {{.MAC}}
+- **Address:** {{.Address}}
+- **MTU:** {{.MTU}}
+{{end}}
+
+### Main PCI Devices
+{{range PCIMainDevices .HardwareInfo.PCI}}
+#### {{.DeviceName}}
+- **Vendor:** {{.VendorName}}
+- **Device:** {{.DeviceName}}
+- **Class:** {{.Class}}
+- **IOMMU Group:** {{.IOMMUGroup}}
+{{end}}
+
+### Other Devices
+{{range PCIOtherDevices .HardwareInfo.PCI}}
+#### {{.VendorName}}
+- **Vendor:** {{.VendorName}}
+- **Class:** {{.Class}}
+- **IOMMU Group:** {{.IOMMUGroup}}
+{{end}}{{end}}
+
+## Change History
+{{.ID | EntityHistory}}`
 	defaultStorage := "# {{.Name}}\n**Status:** {{.Status}}\n**Type:** {{.IPAddress}}\n**Total:** {{FormatBytes .TotalDisk}}\n**Node:** {{.Node}}\n**Content:** {{.Nodes}}\n\n## Change History\n{{.ID | EntityHistory}}"
 	defaultDisk := "# {{.Name}}\n**Status:** {{.Status}}\n**Node:** {{.Node}}\n**Size:** {{FormatBytes .TotalDisk}}\n**Model:** {{.IPAddress}}\n**Vendor:** {{.Nodes}}\n\n## Change History\n{{.ID | EntityHistory}}"
 	defaultChangelog := "# Changelog\n\n| Date | Action | Type | Name | Details |\n|------|--------|------|------|--------|\n{{range .Entries}}| {{.Timestamp}} | {{.Action}} | {{.EntityType}} | {{.EntityName}} | {{.Details}} |\n{{end}}"

@@ -27,6 +27,15 @@
           {{ isSyncing ? 'Verifica in corso...' : 'Scan Now / Init' }}
         </button>
         
+        <button 
+          @click="triggerForceSync" 
+          class="btn-warning"
+          :disabled="isSyncing"
+          style="margin-left: 10px;"
+        >
+          {{ isSyncing ? 'Refresh in corso...' : 'Force Refresh All' }}
+        </button>
+        
         <!-- Log di sincronizzazione -->
         <div v-if="syncLog.length > 0" class="sync-log">
           <h4>Log operazioni:</h4>
@@ -170,9 +179,10 @@ const templateTags = {
     '{{.Hostname}}', '{{.RootFS}}', '{{.Swap}}', '{{.IPAddress}}'
   ],
   node: [
-    '{{.Name}}', '{{.ID}}', '{{.Uptime}}', '{{.CPU}}', '{{.MaxCPU}}',
+    '{{.Name}}', '{{.ID}}', '{{.Status}}', '{{.Uptime}}', '{{.CPU}}', '{{.MaxCPU}}',
     '{{.Memory}}', '{{.MaxMemory}}', '{{.Disk}}', '{{.LoadAvg}}', '{{.Kernel}}',
-    '{{.PVEVersion}}', '{{.SSL}}'
+    '{{.PVEVersion}}', '{{.SSL}}',
+    '{{.HardwareInfo}}', '{{.Networks}}', '{{.PCI}}'
   ],
   storage: [
     '{{.Name}}', '{{.ID}}', '{{.Type}}', '{{.Used}}', '{{.Total}}', '{{.Available}}',
@@ -321,6 +331,33 @@ const triggerSync = async () => {
   }
 }
 
+const triggerForceSync = async () => {
+  if (!confirm('This will rebuild ALL wiki pages. Continue?')) {
+    return
+  }
+  isSyncing.value = true
+  syncLog.value = ['Starting force refresh - clearing all sync states...']
+  
+  try {
+    const res = await fetch('/api/sync/force', { method: 'POST' })
+    const data = await res.json()
+    
+    if (data.error) {
+      syncLog.value = [...syncLog.value, `ERROR: ${data.error}`]
+    } else {
+      syncLog.value = [...syncLog.value, 'Force refresh started in background...']
+      setTimeout(async () => {
+        await fetchStats()
+        syncLog.value = [...syncLog.value, `Force refresh completed! Last updated: ${new Date().toLocaleTimeString()}`]
+      }, 5000)
+    }
+  } catch (e) {
+    syncLog.value = [...syncLog.value, `❌ ERROR: ${String(e)}`]
+  } finally {
+    isSyncing.value = false
+  }
+}
+
 const livePreview = computed(() => {
   let txt = templates.value[selectedTemplateType.value] || ''
   return txt
@@ -352,6 +389,9 @@ const livePreview = computed(() => {
     .replace(/\{\{\.Kernel\}\}/g, 'Linux 5.15')
     .replace(/\{\{\.PVEVersion\}\}/g, '7.4-1')
     .replace(/\{\{\.SSL\}\}/g, 'valid')
+    .replace(/\{\{\.HardwareInfo\}\}/g, 'Network: eth0 (MAC: aa:bb:cc:dd:ee:ff, IP: 192.168.1.100)\nPCI: NVIDIA GeForce RTX 3080 (Vendor: NVIDIA, IOMMU: 1)')
+    .replace(/\{\{\.Networks\}\}/g, 'eth0: 192.168.1.100 (MAC: aa:bb:cc:dd:ee:ff)')
+    .replace(/\{\{\.PCI\}\}/g, 'NVIDIA GeForce RTX 3080')
     .replace(/\{\{\.Type\}\}/g, 'dir')
     .replace(/\{\{\.Used\}\}/g, '45.2 GB')
     .replace(/\{\{\.Total\}\}/g, '100 GB')
@@ -380,6 +420,9 @@ nav button.active { background: #007bff; color: white; border-color: #0056b3; }
 .stat-card p { margin: 0; font-size: 24px; font-weight: bold; color: #007bff; }
 .btn-primary { background: #28a745; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-size: 16px; }
 .btn-primary:hover { background: #218838; }
+.btn-warning { background: #ffc107; color: black; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-size: 16px; }
+.btn-warning:hover { background: #e0a800; }
+.btn-warning:disabled { background: #ccc; cursor: not-allowed; }
 .status-msg { margin-left: 15px; color: #666; font-style: italic; }
 .settings-form fieldset { margin-bottom: 20px; border: 1px solid #ccc; border-radius: 4px; padding: 15px; }
 .settings-form label { display: block; margin-top: 10px; font-weight: bold; }

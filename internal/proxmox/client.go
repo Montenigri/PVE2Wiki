@@ -87,7 +87,7 @@ func (p *ProxmoxClient) request(method, path string) ([]byte, error) {
 	return body, nil
 }
 
-// GetNodes fetches all nodes in the cluster
+// GetNodes fetches all nodes in the cluster with hardware info
 func (p *ProxmoxClient) GetNodes() ([]internal.PVEEntity, error) {
 	data, err := p.request("GET", "/nodes")
 	if err != nil {
@@ -108,15 +108,108 @@ func (p *ProxmoxClient) GetNodes() ([]internal.PVEEntity, error) {
 
 	var entities []internal.PVEEntity
 	for _, n := range res.Data {
+		hwInfo := p.GetNodeHardwareInfo(n.Node)
 		entities = append(entities, internal.PVEEntity{
-			ID:       n.Node,
-			Name:     n.Node,
-			Type:     internal.TypeNode,
-			Status:   n.Status,
-			MemoryMB: n.MaxMem / 1024 / 1024,
+			ID:           n.Node,
+			Name:         n.Node,
+			Type:         internal.TypeNode,
+			Status:       n.Status,
+			MemoryMB:     n.MaxMem / 1024 / 1024,
+			HardwareInfo: hwInfo,
 		})
 	}
 	return entities, nil
+}
+
+// GetNodeHardwareInfo fetches network and PCI hardware info for a specific node
+func (p *ProxmoxClient) GetNodeHardwareInfo(nodeName string) *internal.NodeHardwareInfo {
+	info := &internal.NodeHardwareInfo{
+		Networks: p.getNetworkInfo(nodeName),
+		PCI:      p.getPCIInfo(nodeName),
+	}
+	return info
+}
+
+// NetworkAPIResponse represents the network API response structure
+type NetworkAPIResponse struct {
+	Data []struct {
+		Iface   string `json:"iface"`
+		Type    string `json:"type"`
+		Active  int    `json:"active"`
+		Status  string `json:"status"`
+		Address string `json:"address"`
+		MACAddr string `json:"mac"`
+		MTU     int    `json:"mtu"`
+	} `json:"data"`
+}
+
+// getNetworkInfo fetches network interfaces for a node
+func (p *ProxmoxClient) getNetworkInfo(nodeName string) []internal.NetworkInfo {
+	data, err := p.request("GET", fmt.Sprintf("/nodes/%s/network", nodeName))
+	if err != nil {
+		return nil
+	}
+
+	var res NetworkAPIResponse
+	if err := json.Unmarshal(data, &res); err != nil {
+		return nil
+	}
+
+	var networks []internal.NetworkInfo
+	for _, net := range res.Data {
+		networks = append(networks, internal.NetworkInfo{
+			Name:    net.Iface,
+			Type:    net.Type,
+			Status:  net.Status,
+			Address: net.Address,
+			MAC:     net.MACAddr,
+			MTU:     net.MTU,
+			Active:  net.Active == 1,
+		})
+	}
+	return networks
+}
+
+// PCIResponse represents the PCI API response
+type PCIResponse struct {
+	Data []struct {
+		ID              string `json:"id"`
+		Vendor          string `json:"vendor"`
+		VendorName      string `json:"vendor_name"`
+		Device          string `json:"device"`
+		DeviceName      string `json:"device_name"`
+		Class           string `json:"class"`
+		IOMMUGroup      int    `json:"iommugroup"`
+		SubsystemDevice string `json:"subsystem_device"`
+	} `json:"data"`
+}
+
+// getPCIInfo fetches PCI devices for a node
+func (p *ProxmoxClient) getPCIInfo(nodeName string) []internal.PCIInfo {
+	data, err := p.request("GET", fmt.Sprintf("/nodes/%s/hardware/pci", nodeName))
+	if err != nil {
+		return nil
+	}
+
+	var res PCIResponse
+	if err := json.Unmarshal(data, &res); err != nil {
+		return nil
+	}
+
+	var pciDevices []internal.PCIInfo
+	for _, pci := range res.Data {
+		pciDevices = append(pciDevices, internal.PCIInfo{
+			ID:              pci.ID,
+			Vendor:          pci.Vendor,
+			VendorName:      pci.VendorName,
+			Device:          pci.Device,
+			DeviceName:      pci.DeviceName,
+			Class:           pci.Class,
+			IOMMUGroup:      pci.IOMMUGroup,
+			SubsystemDevice: pci.SubsystemDevice,
+		})
+	}
+	return pciDevices
 }
 
 // GetVMs fetches VMs for all nodes
