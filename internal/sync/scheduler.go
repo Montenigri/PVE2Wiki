@@ -8,7 +8,7 @@ import (
 	"github.com/Montenigri/pve2wiki/internal/config"
 )
 
-func StartScheduler(db *config.DB, engine *Engine) {
+func StartScheduler(db *config.DB, run func() error) {
 	go func() {
 		for {
 			intervalStr, _ := db.GetSetting("sync_interval")
@@ -29,10 +29,8 @@ func StartScheduler(db *config.DB, engine *Engine) {
 			}
 
 			log.Println("Scheduler: Triggering automated sync...")
-			if err := engine.RunSync(); err != nil {
+			if err := run(); err != nil {
 				log.Printf("Scheduler Sync failed: %v", err)
-			} else {
-				db.SaveSetting("last_sync", time.Now().Format(time.RFC3339))
 			}
 		}
 	}()

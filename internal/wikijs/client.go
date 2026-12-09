@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -150,6 +151,15 @@ func (w *WikiClient) GetPageIDForTest(path string) (int, error) {
 	return w.getPageID(path)
 }
 
+// Ping verifies that the endpoint and token can run a pages query.
+func (w *WikiClient) Ping() error {
+	_, err := w.getPageID("__pve2wiki_probe__")
+	if err != nil && strings.Contains(err.Error(), "page not found") {
+		return nil
+	}
+	return err
+}
+
 func (w *WikiClient) getPageID(path string) (int, error) {
 	query := `
 	query {
@@ -182,6 +192,9 @@ func (w *WikiClient) getPageID(path string) (int, error) {
 	}
 
 	var result struct {
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
 		Data struct {
 			Pages struct {
 				List []struct {
@@ -194,6 +207,10 @@ func (w *WikiClient) getPageID(path string) (int, error) {
 
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return 0, fmt.Errorf("getPageID failed to parse: %v", err)
+	}
+
+	if len(result.Errors) > 0 {
+		return 0, fmt.Errorf("GraphQL error: %s", result.Errors[0].Message)
 	}
 
 	for _, p := range result.Data.Pages.List {
