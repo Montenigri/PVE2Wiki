@@ -11,9 +11,9 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/user/pve2wiki/internal"
-	"github.com/user/pve2wiki/internal/config"
-	"github.com/user/pve2wiki/internal/proxmox"
+	"github.com/Montenigri/pve2wiki/internal"
+	"github.com/Montenigri/pve2wiki/internal/config"
+	"github.com/Montenigri/pve2wiki/internal/proxmox"
 )
 
 type Engine struct {

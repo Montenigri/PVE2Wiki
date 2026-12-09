@@ -82,7 +82,7 @@ package myprovider
 
 import (
     "fmt"
-    "github.com/user/pve2wiki/internal"
+    "github.com/Montenigri/pve2wiki/internal"
 )
 
 type MyProviderClient struct {

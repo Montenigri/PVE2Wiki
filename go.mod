@@ -1,4 +1,4 @@
-module github.com/user/pve2wiki
+module github.com/Montenigri/pve2wiki
 
 go 1.26.2
 

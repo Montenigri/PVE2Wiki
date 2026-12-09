@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/user/pve2wiki/internal/config"
+	"github.com/Montenigri/pve2wiki/internal/config"
 )
 
 func StartScheduler(db *config.DB, engine *Engine) {

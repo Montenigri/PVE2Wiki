@@ -3,7 +3,7 @@ package config
 import (
 	"database/sql"
 	_ "github.com/mattn/go-sqlite3"
-	"github.com/user/pve2wiki/internal"
+	"github.com/Montenigri/pve2wiki/internal"
 )
 
 type DB struct {

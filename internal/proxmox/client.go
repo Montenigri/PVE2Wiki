@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/user/pve2wiki/internal"
+	"github.com/Montenigri/pve2wiki/internal"
 )
 
 // FormatBytes converts bytes to human-readable format (KB, MB, GB, TB, etc)
