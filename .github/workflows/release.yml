@@ -1,39 +1,93 @@
-name: Build and Publish Release
+name: Release
 
 on:
-  release:
-    types: [created]
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
-    name: Build PVE2Wiki
+    name: Build linux/${{ matrix.arch }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            cc: gcc
+            cross_package: ""
+          - arch: arm64
+            cc: aarch64-linux-gnu-gcc
+            cross_package: gcc-aarch64-linux-gnu
     steps:
-      - name: Checkout Code
-        uses: actions/actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/ui/package-lock.json
 
-      - name: Build Vue Frontend
+      - name: Build Vue dashboard
+        working-directory: web/ui
         run: |
-          cd web/ui
-          npm install
+          npm ci
           npm run build
-          cd ../..
 
-      - name: Setup Go
+      - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.22'
+          go-version-file: go.mod
+          cache: true
 
-      - name: Build Go Backend
+      - name: Install cross compiler
+        if: matrix.cross_package != ''
         run: |
-          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o pve2wiki-linux-amd64 cmd/pve2wiki/main.go
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.cross_package }}
 
-      - name: Upload Release Asset
+      - name: Build binary
+        env:
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: "1"
+          CC: ${{ matrix.cc }}
+        run: go build -trimpath -ldflags="-s -w" -o pve2wiki-linux-${{ matrix.arch }} ./cmd/pve2wiki
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: pve2wiki-linux-${{ matrix.arch }}
+          path: pve2wiki-linux-${{ matrix.arch }}
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate checksums
+        working-directory: dist
+        run: sha256sum pve2wiki-linux-* > checksums.txt
+
+      - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          files: pve2wiki-linux-amd64
+          files: |
+            dist/pve2wiki-linux-amd64
+            dist/pve2wiki-linux-arm64
+            dist/checksums.txt
+          generate_release_notes: true
