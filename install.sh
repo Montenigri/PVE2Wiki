@@ -32,6 +32,10 @@ if [ "$EUID" -ne 0 ]; then
   exit 1
 fi
 
+# Generate credentials instead of shipping fixed passwords
+PVE_USER_PASS="$(openssl rand -hex 16)"
+LXC_PASS="$(openssl rand -hex 12)"
+
 # Get proxmox admin password
 PVE_PASS=""
 read -sp "Enter Proxmox admin password (for root@pam): " PVE_PASS
@@ -44,7 +48,7 @@ echo "👤 Creating Proxmox user..."
 curl -s -k -X POST "$PVE_URL/api2/json/access/users" \
   -u "root@pam:$PVE_PASS" \
   -H "Content-Type: application/json" \
-  -d '{"userid": "pve2wikiuser@pve", "password": "pve2wikitoken123", "expire": 0, "enabled": 1}' \
+  -d "{\"userid\": \"pve2wikiuser@pve\", \"password\": \"$PVE_USER_PASS\", \"expire\": 0, \"enabled\": 1}" \
   | grep -q "data" || echo "  ℹ️ User may already exist"
 
 echo "  ✅ User: pve2wikiuser@pve"
@@ -60,13 +64,11 @@ TOKEN_RESP=$(curl -s -k -X POST "$PVE_URL/api2/json/access/token" \
 
 # Extract token info
 PVE_TOKEN_FULL=$(echo "$TOKEN_RESP" | grep -o '"full-token":"[^"]*' | cut -d'"' -f4 | sed 's/\\n/\n/g')
+PVE_SECRET="${PVE_TOKEN_FULL##*=}"
 
-if [ -z "$PVE_TOKEN_FULL" ]; then
-  echo "  ⚠️ Token creation check..."
-  # Try alternate - get existing token
-  curl -s -k "$PVE_URL/api2/json/access/token" \
-    -u "pve2wikiuser@pve!pve2wikiAPI:pve2wikitoken123" \
-    | grep -q "ticket" && PVE_TOKEN_FULL="pve2wikiuser@pve!pve2wikiAPI:pve2wikitoken123"
+if [ -z "$PVE_TOKEN_FULL" ] || [ -z "$PVE_SECRET" ]; then
+  echo "❌ Could not create the Proxmox API token. Create one manually and set PROXMOX_SECRET."
+  exit 1
 fi
 
 echo "  ✅ Token: pve2wikiuser@pve!pve2wikiAPI"
@@ -100,7 +102,7 @@ pct create $LXC_VMID local:vztmpl/debian-12-standard_12.0-1_amd64.tar.zst \
   -hostname pve2wiki \
   -memory 2048 \
   -net0 name=eth0,bridge=vmbr0,ip=dhcp,type=veth \
-  -password pve2wiki123 \
+  -password "$LXC_PASS" \
   -rootfs local-lvm:4G \
   -swap 512 \
   -unprivileged 1
@@ -126,7 +128,10 @@ echo "📥 Installing pve2wiki..."
 pct exec $LXC_VMID -- bash -c "
 apt-get update -qq
 apt-get install -y -qq curl sqlite3
-curl -sL 'https://github.com/Montenigri/PVE2Wiki/releases/latest/download/pve2wiki-linux-amd64' -o /usr/local/bin/pve2wiki
+if ! curl -fsSL 'https://github.com/Montenigri/PVE2Wiki/releases/latest/download/pve2wiki-linux-amd64' -o /usr/local/bin/pve2wiki; then
+  echo '❌ No release binary found. Build from source instead: https://github.com/Montenigri/PVE2Wiki#-quick-start'
+  exit 1
+fi
 chmod +x /usr/local/bin/pve2wiki
 mkdir -p /opt/pve2wiki
 "
@@ -135,19 +140,6 @@ mkdir -p /opt/pve2wiki
 # 6. Configure with token
 # ==========================================
 echo "📝 Configuring..."
-# Test token to get secret
-TEST_RESP=$(curl -s -k "$PVE_URL/api2/json/nodes" -u "pve2wikiuser@pve!pve2wikiAPI:pve2wikitoken123")
-if echo "$TEST_RESP" | grep -q "data"; then
-  PVE_SECRET="pve2wikitoken123"
-else
-  # Try getting full token from auth
-  TOKEN_RESP=$(curl -s -k -X POST "$PVE_URL/api2/json/access/token" \
-    -u "pve2wikiuser@pve!pve2wikiAPI:pve2wikitoken123" \
-    -H "Content-Type: application/json" \
-    -d '{}')
-  PVE_SECRET=$(echo "$TOKEN_RESP" | grep -o '"Access-Token":"[^"]*' | cut -d'"' -f4)
-fi
-
 pct exec $LXC_VMID -- bash -c "cat > /opt/pve2wiki/config.env <<ENDFILE
 export PROXMOX_URL=$PVE_URL
 export PROXMOX_USER=pve2wikiuser@pve!pve2wikiAPI
@@ -194,8 +186,9 @@ echo ""
 echo "============================================="
 echo "✅ Complete!"
 echo ""
-echo "📋 LXC: $LXC_VMID @ $LXC_IP"
-echo "📋 User: pve2wikiuser@pve!pve2wikiAPI"
+echo "📋 LXC: $LXC_VMID @ $LXC_IP (root password: $LXC_PASS)"
+echo "📋 User: pve2wikiuser@pve (password: $PVE_USER_PASS)"
+echo "📋 Token: pve2wikiuser@pve!pve2wikiAPI"
 echo "📋 Role: pveAuditor on /"
 echo ""
 echo "🌐 Web UI: http://${LXC_IP}:8080"
