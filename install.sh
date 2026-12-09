@@ -142,7 +142,7 @@ mkdir -p /opt/pve2wiki
 echo "📝 Configuring..."
 pct exec $LXC_VMID -- bash -c "cat > /opt/pve2wiki/config.env <<ENDFILE
 export PROXMOX_URL=$PVE_URL
-export PROXMOX_USER=pve2wikiuser@pve!pve2wikiAPI
+export PROXMOX_TOKEN_ID=pve2wikiuser@pve!pve2wikiAPI
 export PROXMOX_SECRET=$PVE_SECRET
 export PROXMOX_INSECURE=true
 export BASE_FOLDER=pve2wiki

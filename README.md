@@ -3,6 +3,7 @@
 **PVE2Wiki syncs Proxmox VE nodes, VMs, LXCs and storage into Wiki.js pages on a schedule.**
 
 [![CI](https://github.com/Montenigri/PVE2Wiki/actions/workflows/ci.yml/badge.svg)](https://github.com/Montenigri/PVE2Wiki/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Montenigri/PVE2Wiki?display_name=tag)](https://github.com/Montenigri/PVE2Wiki/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Go version](https://img.shields.io/github/go-mod/go-version/Montenigri/PVE2Wiki)](go.mod)
 
@@ -24,7 +25,7 @@ PVE2Wiki polls the Proxmox API, renders each resource through a Markdown templat
 
 ## ✅ Prerequisites
 
-- **Proxmox VE** 7.x or 8.x with the REST API v2 enabled (default).
+- **Proxmox VE** 7.x, 8.x or 9.x with the REST API v2 enabled (default).
   An API token with the `PVEAuditor` role on `/` is enough.
 - **Wiki.js** 2.x with the GraphQL API enabled and an API token that can read and write pages.
 - **Build tools** (source build only): Go 1.26+, Node.js 20+ and a C compiler (`build-essential` on Debian/Ubuntu, `gcc` on most Linux distributions). The SQLite driver uses cgo.
@@ -157,7 +158,7 @@ The Vite dev server expects the Go API on `localhost:8080`; use `npm run build` 
 - **VM guest IP addresses are not collected.** The Proxmox `qemu` list does not include guest interfaces, so `{{.IPAddress}}` is `N/A` for VMs. LXC addresses are not fetched either.
 - **Wiki.js pages are archived, never deleted.** Removing a page from Wiki.js is a manual operation.
 - **Secrets are stored in plaintext** in the local SQLite database; dashboard Basic Auth is also plaintext. Protect the database file and do not expose the dashboard to untrusted networks.
-- **One sync at a time.** A manual sync and a scheduled sync cannot run concurrently; the second one is skipped.
+- **One sync at a time.** Automatic and manual syncs are serialized; a second run waits for the first to finish.
 - **Permission errors are per resource.** If the Proxmox token lacks access to an endpoint, that resource group is skipped and logged, while the rest of the sync continues.
 - `install.sh` is an optional convenience installer for a tagged release; the source build above is the supported path.
 
