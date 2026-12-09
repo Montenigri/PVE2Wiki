@@ -4,7 +4,8 @@
 *.dll
 *.so
 *.dylib
-pve2wiki
+/pve2wiki
+/pve2wiki.exe
 pve2wiki-linux-*
 
 # Runtime files
@@ -29,7 +30,8 @@ go.work
 
 # Node.js and Vue frontend
 web/ui/node_modules/
-web/ui/dist/
+web/ui/dist/*
+!web/ui/dist/.gitkeep
 web/ui/.npm/
 npm-debug.log*
 yarn-debug.log*

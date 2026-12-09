@@ -2,5 +2,5 @@ package web
 
 import "embed"
 
-//go:embed ui/dist/*
+//go:embed all:ui/dist
 var FS embed.FS
