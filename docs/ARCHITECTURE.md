@@ -27,8 +27,9 @@ pve2wiki/
 │   ├── sync/            # Core sync engine
 │   │   ├── engine.go   # Main sync logic
 │   │   └── scheduler.go # Background scheduling
-│   ├── interfaces.go    # Core interfaces/types
-│   └── ui/             # REST API handlers
+│   └── interfaces.go    # Core interfaces/types
+├── cmd/pve2wiki/
+│   └── main.go          # CLI, HTTP server, REST API handlers
 ├── web/
 │   ├── embed.go        # Embedded assets (go:embed)
 │   └── ui/          # Vue.js SPA source

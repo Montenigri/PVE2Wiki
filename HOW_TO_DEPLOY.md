@@ -11,18 +11,23 @@ Running PVE2Wiki inside an unprivileged Linux Container (LXC) on your Proxmox ho
 ### 1. Create the LXC
 Create a lightweight container (Alpine Linux or Debian/Ubuntu work great) in your Proxmox web interface. Assign it minimal resources (e.g., 1 Core, 256MB RAM, 2GB Disk).
 
-### 2. Download and Install
-Log into your newly created LXC console and download the binary. *(Note: If you are building from source, simply upload the compiled `pve2wiki` binary to the container).*
+### 2. Build and Install
+On a machine with Go 1.26+, Node.js 20+ and a C compiler, build the binary and copy it to the container:
 
 ```bash
-# Example for downloading a pre-compiled release (when available)
-# wget https://github.com/yourusername/PVE2Wiki/releases/latest/download/pve2wiki-linux-amd64
-# chmod +x pve2wiki-linux-amd64
-# mv pve2wiki-linux-amd64 /usr/local/bin/pve2wiki
+git clone https://github.com/Montenigri/PVE2Wiki.git
+cd PVE2Wiki
+(cd web/ui && npm ci && npm run build)
+CGO_ENABLED=1 go build -trimpath -o pve2wiki ./cmd/pve2wiki
 
-# If you compiled it yourself, just move the binary to your bin folder:
-chmod +x pve2wiki
-mv pve2wiki /usr/local/bin/
+# Copy the resulting binary to the LXC (or build inside the LXC):
+scp pve2wiki root@<lxc-ip>:/usr/local/bin/pve2wiki
+```
+
+Then, inside the container:
+
+```bash
+chmod +x /usr/local/bin/pve2wiki
 ```
 
 ### 3. Create a Systemd Service (Autostart)

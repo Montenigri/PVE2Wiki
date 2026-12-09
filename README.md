@@ -1,85 +1,168 @@
-# 🦊 PVE2Wiki (Proxmox to Wiki.js Synchronizer)
+# 🦊 PVE2Wiki
 
-**PVE2Wiki** is a lightweight, open-source tool designed to automatically document your Proxmox Virtual Environment (PVE) infrastructure into [Wiki.js](https://js.wiki/). It runs completely autonomously, periodically syncing the state of your clusters, nodes, VMs, LXCs, and storage into beautifully formatted wiki pages.
+**PVE2Wiki syncs Proxmox VE nodes, VMs, LXCs and storage into Wiki.js pages on a schedule.**
 
-Built with **Go** and **Vue.js**, PVE2Wiki is extremely fast, resource-efficient, and easy to run directly inside a Proxmox LXC container.
+[![CI](https://github.com/Montenigri/PVE2Wiki/actions/workflows/ci.yml/badge.svg)](https://github.com/Montenigri/PVE2Wiki/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Go version](https://img.shields.io/github/go-mod/go-version/Montenigri/PVE2Wiki)](go.mod)
+
+![PVE2Wiki dashboard](docs/dashboard.png)
+
+PVE2Wiki polls the Proxmox API, renders each resource through a Markdown template, and creates or updates the matching Wiki.js page. Unchanged resources are skipped and removed resources are archived instead of deleted.
 
 ---
 
 ## ✨ Features
 
-- **Automated Documentation**: Continuously polls your Proxmox VE (standalone or cluster) and updates Wiki.js pages based on real-time data.
-- **Entity Coverage**: Automatically maps and creates pages for:
-  - 🖥️ **Nodes**: Hardware stats, uptime, versions.
-  - 📦 **Virtual Machines (VMs)**: CPU, RAM, Network Interfaces, Disks, OS.
-  - 🐳 **Linux Containers (LXCs)**: Resource limits, mount points, IP addresses.
-  - 💾 **Storage**: Datastores, usage metrics, content types.
-- **Web UI Management**: A built-in, simple Vue.js dashboard to manage:
-  - Proxmox API keys and authentication.
-  - Wiki.js GraphQL endpoint and tokens.
-  - Sync intervals (e.g., every 5 minutes, hourly).
-  - Page templates (Customize exactly how your wiki pages look using Markdown templates).
-- **SQLite Storage**: Zero-configuration embedded database for storing all settings securely.
-- **Plugin Architecture (Coming Soon)**: Extend functionality to post to other platforms (e.g., BookStack, Notion, Discord webhooks).
+- **Automated documentation** for nodes, VMs, LXCs, storage and physical disks.
+- **Change detection** with a hash per entity, so the wiki is only updated when something changed.
+- **Web dashboard** for credentials, sync interval and Markdown templates.
+- **Single binary**: the Vue dashboard and SQLite database live next to one Go executable.
+- **Archive, don't delete**: entities that disappear from Proxmox are moved under `<base>/archive/`.
 
 ---
 
-## 🚀 Quick Start (Proxmox LXC)
+## ✅ Prerequisites
 
-PVE2Wiki is designed to run perfectly inside an unprivileged Alpine or Debian/Ubuntu LXC container on your Proxmox host.
-
-### 1. Install Dependencies
-If running on Debian/Ubuntu inside an LXC:
-```bash
-apt update && apt install -y wget curl sqlite3
-```
-
-### 2. Download the Latest Release
-```bash
-wget https://github.com/yourusername/PVE2Wiki/releases/latest/download/pve2wiki-linux-amd64
-chmod +x pve2wiki-linux-amd64
-mv pve2wiki-linux-amd64 /usr/local/bin/pve2wiki
-```
-
-### 3. Run the App
-```bash
-pve2wiki server --port 8080
-```
-Then navigate to `http://<lxc-ip>:8080` to access the setup UI.
+- **Proxmox VE** 7.x or 8.x with the REST API v2 enabled (default).
+  An API token with the `PVEAuditor` role on `/` is enough.
+- **Wiki.js** 2.x with the GraphQL API enabled and an API token that can read and write pages.
+- **Build tools**: Go 1.26+, Node.js 20+ and a C compiler (`build-essential` on Debian/Ubuntu, `gcc` on most Linux distributions). The SQLite driver uses cgo.
 
 ---
 
-## ⚙️ Configuration (Web UI)
+## 🚀 Quick Start
 
-Upon first launch, visit the web interface to configure the synchronization:
+```bash
+sudo apt install -y build-essential          # Debian/Ubuntu build tools
+git clone https://github.com/Montenigri/PVE2Wiki.git && cd PVE2Wiki
+(cd web/ui && npm ci && npm run build)      # build the Vue dashboard
+CGO_ENABLED=1 go build -trimpath -o pve2wiki ./cmd/pve2wiki
+./pve2wiki server --port 8080
+```
 
-1. **Proxmox Credentials**: Enter your PVE API URL (e.g., `https://10.0.0.1:8006`), API Token ID, and Secret.
-2. **Wiki.js Settings**: Enter your Wiki.js GraphQL Endpoint (e.g., `https://wiki.domain.com/graphql`), your Personal Access Token, and the base path for documentation (e.g., `/infrastructure/proxmox`).
-3. **Templates**: You can define custom Markdown templates for how a Node, VM, LXC, or Storage page is generated. Variables like `{{.Name}}`, `{{.Cores}}`, `{{.Memory}}`, and `{{.IPAddress}}` are available.
+Open `http://<host>:8080`, go to **Settings**, enter the Proxmox and Wiki.js credentials, save, then click **Scan Now / Init**. The scheduler keeps syncing every 15 minutes by default.
+
+> Tagged releases are built by the [release workflow](.github/workflows/release.yml) for `linux/amd64` and `linux/arm64`. The source build above is the supported path and always matches the checked-out code.
 
 ---
 
-## 🛠️ Tech Stack
+## ⚙️ Configuration
 
-- **Backend Logic & Web Server**: Go (Golang) - Provides a single compiled binary with a tiny memory footprint.
-- **Web Dashboard**: Vue.js + Vite - A fast, reactive interface embedded directly into the Go binary.
-- **Database**: SQLite - Stores the API keys, configuration paths, and custom templates.
-- **APIs**:
-  - Proxmox VE REST API
-  - Wiki.js GraphQL API
+Settings are stored in SQLite and edited from the dashboard. Environment variables seed a setting only on first run, when the database has no value for it. `--port` and `--db` override the listen port and database path.
+
+| Environment variable | Setting | Default | Description |
+|---|---|---|---|
+| `PROXMOX_URL` | `proxmox_url` | — | Proxmox API URL, e.g. `https://10.0.0.10:8006` |
+| `PROXMOX_TOKEN_ID` | `proxmox_token_id` | — | Token ID, e.g. `pve2wiki@pve!dashboard` |
+| `PROXMOX_SECRET` | `proxmox_secret` | — | Token secret (UUID) |
+| `PROXMOX_INSECURE` | `proxmox_insecure` | `false` | Skip TLS verification for self-signed Proxmox certificates |
+| `WIKI_URL` | `wiki_url` | — | Wiki.js GraphQL endpoint, e.g. `https://wiki.example.com/graphql` |
+| `WIKI_TOKEN` | `wiki_token` | — | Wiki.js API token |
+| `BASE_FOLDER` | `base_folder` | `pve2wiki` | Wiki.js path prefix for generated pages |
+| `SYNC_INTERVAL` | `sync_interval` | `15` | Minutes between automatic syncs |
+| `AUTH_USERNAME` | `auth_username` | — | Optional HTTP Basic Auth user for the dashboard |
+| `AUTH_PASSWORD` | `auth_password` | — | Optional HTTP Basic Auth password |
+| `PORT` | — | `8080` | HTTP listen port |
+| `DB_PATH` | — | `pve2wiki.db` | SQLite database path |
+
+### Proxmox token
+
+1. **Datacenter → Permissions → Users**: create a user such as `pve2wiki@pve`.
+2. **Datacenter → Permissions**: assign `PVEAuditor` on `/`.
+3. **Datacenter → Permissions → API Tokens**: create a token for that user and uncheck **Privilege Separation**.
+4. Copy the token ID (`pve2wiki@pve!dashboard`) and the secret shown once.
+
+### Wiki.js token
+
+1. **Administration → API Access**: create an API key.
+2. Grant page read/write permissions and copy the token.
+3. Use the GraphQL endpoint (`https://<wiki>/graphql`), not the web page URL.
+
+### Templates
+
+Templates are Go `text/template` strings stored per entity type (`vm`, `lxc`, `node`, `storage`, `disk`, `changelog`). The fields available on every entity are:
+
+| Field | Description |
+|---|---|
+| `{{.ID}}` | Entity ID, e.g. `vm-100` |
+| `{{.Name}}` | Display name |
+| `{{.Type}}` | `vm`, `lxc`, `node`, `storage` or `disk` |
+| `{{.Status}}` | Current status |
+| `{{.Node}}` | Host node |
+| `{{.Cores}}` | Allocated CPU cores |
+| `{{.MemoryMB}}` | Memory in MB |
+| `{{.TotalDisk}}` | Size in bytes (storage and disks) |
+| `{{.IPAddress}}` | IP address, content types or disk model |
+| `{{.Nodes}}` | Node list or disk vendor |
+| `{{.HardwareInfo}}` | Network and PCI details (nodes only) |
+
+Helpers: `{{FormatMB .MemoryMB}}`, `{{FormatBytes .TotalDisk}}`, `{{.ID | EntityHistory}}`, `{{range PCIMainDevices .HardwareInfo.PCI}}` and `{{range PCIOtherDevices .HardwareInfo.PCI}}`. See [docs/TEMPLATES.md](docs/TEMPLATES.md) for examples.
+
+---
+
+## 🖥️ Run as a service
+
+```bash
+sudo mkdir -p /opt/pve2wiki
+sudo mv pve2wiki /usr/local/bin/pve2wiki
+sudo tee /etc/systemd/system/pve2wiki.service >/dev/null <<'EOF'
+[Unit]
+Description=PVE2Wiki
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/pve2wiki
+ExecStart=/usr/local/bin/pve2wiki server --port 8080
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now pve2wiki
+```
+
+The SQLite database is created in the working directory (`/opt/pve2wiki/pve2wiki.db`).
+
+---
+
+## 🛠️ Development
+
+```bash
+(cd web/ui && npm ci && npm run dev)   # Vite dev server for the dashboard
+go vet ./...
+go test ./...
+go build ./...
+```
+
+The Vite dev server expects the Go API on `localhost:8080`; use `npm run build` to embed the production assets in the binary.
+
+---
+
+## ⚠️ Known limitations
+
+- **VM guest IP addresses are not collected.** The Proxmox `qemu` list does not include guest interfaces, so `{{.IPAddress}}` is `N/A` for VMs. LXC addresses are not fetched either.
+- **Wiki.js pages are archived, never deleted.** Removing a page from Wiki.js is a manual operation.
+- **Secrets are stored in plaintext** in the local SQLite database; dashboard Basic Auth is also plaintext. Protect the database file and do not expose the dashboard to untrusted networks.
+- **One sync at a time.** A manual sync and a scheduled sync cannot run concurrently; the second one is skipped.
+- **Permission errors are per resource.** If the Proxmox token lacks access to an endpoint, that resource group is skipped and logged, while the rest of the sync continues.
+- `install.sh` is an optional convenience installer for a tagged release; the source build above is the supported path.
+
+---
 
 ## 📖 Documentation
-
-For detailed architecture diagrams, contribution guidelines, and template examples, please see the `docs/` folder:
 
 - [Architecture & Design](docs/ARCHITECTURE.md)
 - [Template Variables Guide](docs/TEMPLATES.md)
 - [Plugin Development](docs/PLUGINS.md)
+- [Deployment Guide](HOW_TO_DEPLOY.md)
+- [Changelog](CHANGELOG.md)
 
 ## 🤝 Contributing
 
-We welcome contributions! Whether it's adding a new wiki provider plugin, improving the Vue.js UI, or writing better Markdown templates, feel free to open a PR. Please read `CONTRIBUTING.md` first.
+Issues and pull requests are welcome. Run `go vet ./...` and `go test ./...` before opening a PR.
 
 ## 📄 License
 
-MIT License. See `LICENSE` for more details.
+MIT. See [LICENSE](LICENSE).
