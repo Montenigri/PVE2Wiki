@@ -169,27 +169,25 @@ const templates = ref({
 // Definizioni dei tag disponibili per ogni tipo di template
 const templateTags = {
   vm: [
-    '{{.Name}}', '{{.ID}}', '{{.Status}}', '{{.Cores}}', '{{.MaxCores}}',
-    '{{.Memory}}', '{{.MaxMemory}}', '{{.Uptime}}', '{{.Tags}}', '{{.Template}}',
-    '{{.OS}}', '{{.Disk}}', '{{.Network}}', '{{.CPULoad}}', '{{.MemUsed}}'
+    '{{.Name}}', '{{.ID}}', '{{.Status}}', '{{.Node}}', '{{.Cores}}',
+    '{{.MemoryMB}}', '{{.TotalDisk}}', '{{.IPAddress}}',
+    '{{FormatMB .MemoryMB}}', '{{FormatBytes .TotalDisk}}', '{{.ID | EntityHistory}}'
   ],
   lxc: [
-    '{{.Name}}', '{{.ID}}', '{{.Status}}', '{{.Cores}}', '{{.MaxCores}}',
-    '{{.Memory}}', '{{.MaxMemory}}', '{{.Uptime}}', '{{.Tags}}', '{{.Template}}',
-    '{{.Hostname}}', '{{.RootFS}}', '{{.Swap}}', '{{.IPAddress}}'
+    '{{.Name}}', '{{.ID}}', '{{.Status}}', '{{.Node}}', '{{.Cores}}',
+    '{{.MemoryMB}}', '{{.TotalDisk}}', '{{.IPAddress}}',
+    '{{FormatMB .MemoryMB}}', '{{FormatBytes .TotalDisk}}', '{{.ID | EntityHistory}}'
   ],
   node: [
-    '{{.Name}}', '{{.ID}}', '{{.Status}}', '{{.Uptime}}', '{{.CPU}}', '{{.MaxCPU}}',
-    '{{.Memory}}', '{{.MaxMemory}}', '{{.Disk}}', '{{.LoadAvg}}', '{{.Kernel}}',
-    '{{.PVEVersion}}', '{{.SSL}}',
-    '{{.HardwareInfo}}', '{{.Networks}}', '{{.PCI}}'
+    '{{.Name}}', '{{.ID}}', '{{.Status}}', '{{.MemoryMB}}',
+    '{{range .HardwareInfo.Networks}}', '{{range PCIMainDevices .HardwareInfo.PCI}}',
+    '{{range PCIOtherDevices .HardwareInfo.PCI}}',
+    '{{FormatMB .MemoryMB}}', '{{.ID | EntityHistory}}'
   ],
   storage: [
-    '{{.Name}}', '{{.ID}}', '{{.Type}}', '{{.Used}}', '{{.Total}}', '{{.Available}}',
-    '{{.UsedPercent}}', '{{.Content}}', '{{.Nodes}}', '{{.Disabled}}', '{{.Shared}}'
-  ],
-  health: [
-    '{{.Component}}', '{{.ItemID}}', '{{.Status}}', '{{.Details}}'
+    '{{.Name}}', '{{.ID}}', '{{.Status}}', '{{.Node}}', '{{.Type}}',
+    '{{.TotalDisk}}', '{{.IPAddress}}', '{{.Nodes}}',
+    '{{FormatBytes .TotalDisk}}', '{{.ID | EntityHistory}}'
   ]
 }
 
@@ -359,48 +357,22 @@ const triggerForceSync = async () => {
 }
 
 const livePreview = computed(() => {
-  let txt = templates.value[selectedTemplateType.value] || ''
+  const txt = templates.value[selectedTemplateType.value] || ''
+  const demoID = { vm: 'vm-101', lxc: 'lxc-102', node: 'pve1', storage: 'storage-local-pve1' }[selectedTemplateType.value] || 'vm-101'
   return txt
     .replace(/\{\{\.Name\}\}/g, 'my-demo-resource')
-    .replace(/\{\{\.ID\}\}/g, '101')
+    .replace(/\{\{\.ID\}\}/g, demoID)
+    .replace(/\{\{\.Type\}\}/g, selectedTemplateType.value)
     .replace(/\{\{\.Status\}\}/g, 'running')
+    .replace(/\{\{\.Node\}\}/g, 'pve1')
     .replace(/\{\{\.Cores\}\}/g, '4')
-    .replace(/\{\{\.MaxCores\}\}/g, '4')
-    .replace(/\{\{\.Memory\}\}/g, '4096 MB')
-    .replace(/\{\{\.MaxMemory\}\}/g, '4096 MB')
-    .replace(/\{\{\.Uptime\}\}/g, '5 days')
-    .replace(/\{\{\.Tags\}\}/g, 'production,web')
-    .replace(/\{\{\.Template\}\}/g, 'ubuntu-22.04')
-    .replace(/\{\{\.OS\}\}/g, 'ubuntu')
-    .replace(/\{\{\.Disk\}\}/g, '20 GB')
-    .replace(/\{\{\.Network\}\}/g, 'eth0: 192.168.1.100')
-    .replace(/\{\{\.CPULoad\}\}/g, '25%')
-    .replace(/\{\{\.MemUsed\}\}/g, '2048 MB')
-    .replace(/\{\{\.Hostname\}\}/g, 'my-container')
-    .replace(/\{\{\.RootFS\}\}/g, 'ext4')
-    .replace(/\{\{\.Swap\}\}/g, '512 MB')
-    .replace(/\{\{\.IPAddress\}\}/g, '192.168.1.100')
-    .replace(/\{\{\.CPU\}\}/g, 'Intel Xeon')
-    .replace(/\{\{\.MaxCPU\}\}/g, '8')
-    .replace(/\{\{\.Memory\}/g, '32 GB')
-    .replace(/\{\{\.MaxMemory\}\}/g, '32 GB')
-    .replace(/\{\{\.Disk\}\}/g, '500 GB SSD')
-    .replace(/\{\{\.LoadAvg\}\}/g, '1.2')
-    .replace(/\{\{\.Kernel\}\}/g, 'Linux 5.15')
-    .replace(/\{\{\.PVEVersion\}\}/g, '7.4-1')
-    .replace(/\{\{\.SSL\}\}/g, 'valid')
-    .replace(/\{\{\.HardwareInfo\}\}/g, 'Network: eth0 (MAC: aa:bb:cc:dd:ee:ff, IP: 192.168.1.100)\nPCI: NVIDIA GeForce RTX 3080 (Vendor: NVIDIA, IOMMU: 1)')
-    .replace(/\{\{\.Networks\}\}/g, 'eth0: 192.168.1.100 (MAC: aa:bb:cc:dd:ee:ff)')
-    .replace(/\{\{\.PCI\}\}/g, 'NVIDIA GeForce RTX 3080')
-    .replace(/\{\{\.Type\}\}/g, 'dir')
-    .replace(/\{\{\.Used\}\}/g, '45.2 GB')
-    .replace(/\{\{\.Total\}\}/g, '100 GB')
-    .replace(/\{\{\.Available\}\}/g, '54.8 GB')
-    .replace(/\{\{\.UsedPercent\}\}/g, '45%')
-    .replace(/\{\{\.Content\}\}/g, 'images,rootdir')
+    .replace(/\{\{\.MemoryMB\}\}/g, '4096')
+    .replace(/\{\{\.TotalDisk\}\}/g, '107374182400')
+    .replace(/\{\{\.IPAddress\}\}/g, selectedTemplateType.value === 'storage' ? 'images,rootdir' : '192.168.1.100')
     .replace(/\{\{\.Nodes\}\}/g, 'node1,node2')
-    .replace(/\{\{\.Disabled\}\}/g, 'false')
-    .replace(/\{\{\.Shared\}\}/g, 'true')
+    .replace(/\{\{FormatMB \.MemoryMB\}\}/g, '4.00 GB')
+    .replace(/\{\{FormatBytes \.TotalDisk\}\}/g, '100.00 GB')
+    .replace(/\{\{\.ID \| EntityHistory\}\}/g, '- 2026-12-09: Created')
 })
 
 onMounted(() => {
