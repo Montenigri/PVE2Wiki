@@ -27,11 +27,25 @@ PVE2Wiki polls the Proxmox API, renders each resource through a Markdown templat
 - **Proxmox VE** 7.x or 8.x with the REST API v2 enabled (default).
   An API token with the `PVEAuditor` role on `/` is enough.
 - **Wiki.js** 2.x with the GraphQL API enabled and an API token that can read and write pages.
-- **Build tools**: Go 1.26+, Node.js 20+ and a C compiler (`build-essential` on Debian/Ubuntu, `gcc` on most Linux distributions). The SQLite driver uses cgo.
+- **Build tools** (source build only): Go 1.26+, Node.js 20+ and a C compiler (`build-essential` on Debian/Ubuntu, `gcc` on most Linux distributions). The SQLite driver uses cgo.
 
 ---
 
 ## 🚀 Quick Start
+
+### Prebuilt binary (Linux)
+
+```bash
+curl -fLO https://github.com/Montenigri/PVE2Wiki/releases/latest/download/pve2wiki-linux-amd64
+curl -fLO https://github.com/Montenigri/PVE2Wiki/releases/latest/download/checksums.txt
+sha256sum -c checksums.txt --ignore-missing && chmod +x pve2wiki-linux-amd64
+sudo mv pve2wiki-linux-amd64 /usr/local/bin/pve2wiki
+pve2wiki server --port 8080
+```
+
+Use `pve2wiki-linux-arm64` on ARM64 hosts. The release workflow publishes both architectures plus `checksums.txt` for every `v*` tag.
+
+### Build from source
 
 ```bash
 sudo apt install -y build-essential          # Debian/Ubuntu build tools
@@ -42,8 +56,6 @@ CGO_ENABLED=1 go build -trimpath -o pve2wiki ./cmd/pve2wiki
 ```
 
 Open `http://<host>:8080`, go to **Settings**, enter the Proxmox and Wiki.js credentials, save, then click **Scan Now / Init**. The scheduler keeps syncing every 15 minutes by default.
-
-> Tagged releases are built by the [release workflow](.github/workflows/release.yml) for `linux/amd64` and `linux/arm64`. The source build above is the supported path and always matches the checked-out code.
 
 ---
 

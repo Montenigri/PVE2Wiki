@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
+- First tagged release with `linux/amd64` and `linux/arm64` binaries plus `checksums.txt`.
 - HTTP entrypoint and REST API used by the Vue dashboard: settings, templates, stats, connection tests and manual/forced sync.
 - Environment-variable bootstrap for Proxmox, Wiki.js and dashboard settings.
 - Optional HTTP Basic Auth for the dashboard.
