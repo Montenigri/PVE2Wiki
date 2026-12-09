@@ -160,6 +160,7 @@ The Vite dev server expects the Go API on `localhost:8080`; use `npm run build` 
 - **Secrets are stored in plaintext** in the local SQLite database; dashboard Basic Auth is also plaintext. Protect the database file and do not expose the dashboard to untrusted networks.
 - **One sync at a time.** Automatic and manual syncs are serialized; a second run waits for the first to finish.
 - **Permission errors are per resource.** If the Proxmox token lacks access to an endpoint, that resource group is skipped and logged, while the rest of the sync continues.
+- **Prebuilt binaries are glibc builds.** They run on Debian/Ubuntu and other glibc distributions; Alpine/musl needs a source build (or `gcompat`).
 - `install.sh` is an optional convenience installer for a tagged release; the source build above is the supported path.
 
 ---

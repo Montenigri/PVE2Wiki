@@ -9,7 +9,7 @@ This guide provides step-by-step instructions for deploying PVE2Wiki and configu
 Running PVE2Wiki inside an unprivileged Linux Container (LXC) on your Proxmox host is the most efficient and recommended method.
 
 ### 1. Create the LXC
-Create a lightweight container (Alpine Linux or Debian/Ubuntu work great) in your Proxmox web interface. Assign it minimal resources (e.g., 1 Core, 256MB RAM, 2GB Disk).
+Create a lightweight Debian or Ubuntu container in your Proxmox web interface. Assign it minimal resources (e.g., 1 Core, 256MB RAM, 2GB Disk). The published binaries link glibc; on Alpine/musl build from source instead.
 
 ### 2. Build and Install
 On a machine with Go 1.26+, Node.js 20+ and a C compiler, build the binary and copy it to the container:
