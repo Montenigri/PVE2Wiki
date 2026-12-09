@@ -5,7 +5,15 @@
 *.so
 *.dylib
 pve2wiki
-pve2wiki-linux-amd64
+pve2wiki-linux-*
+
+# Runtime files
+*.log
+*.pid
+
+# Local editor backups
+*.backup
+*.before_edit
 
 # Test binary, built with `go test -c`
 *.test
